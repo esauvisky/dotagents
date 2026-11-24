@@ -33,15 +33,15 @@ git branch -r --contains "$FIRST"
 
 If any branch is listed, stop and show it. The only exception is the user saying "force" (or equivalent) in the request that invoked the skill; a prior "force" never carries over.
 
-Then make the rewrite reversible before touching anything:
+The backup must not be a git ref inside the repo (a loose ref lingers as clutter and `refs/compress-backup/*` can leak into clones if pushed). Store it as a bundle file under `/tmp` instead:
 
 ```bash
 BRANCH=$(git rev-parse --abbrev-ref HEAD)
-BACKUP="refs/compress-backup/${BRANCH//\//-}-$(date +%Y%m%d-%H%M%S)"
-git update-ref "$BACKUP" HEAD
+BACKUP="/tmp/compress-backup-${BRANCH//\//-}-$(date +%Y%m%d-%H%M%S).bundle"
+git bundle create "$BACKUP" HEAD
 ```
 
-Print the restore command right away so it is in the transcript even if something goes wrong later:
+A bundle restores as a normal commit via `$BACKUP` without touching the repo. Print the restore command right away so it is in the transcript even if something goes wrong later:
 
 ```
 git reset --hard <BACKUP>
@@ -142,7 +142,7 @@ Report, in this order:
 3. Any commit that may not build on its own and why.
 4. The restore command: `git reset --hard <BACKUP>`.
 
-Keep the backup ref; the user deletes it when they are satisfied.
+Keep the backup bundle; the user deletes it when they are satisfied.
 
 ## What not to do
 

@@ -86,6 +86,9 @@ Never touch code outside the direct scope of the requested task.
 
 ## AHA (Avoid Hasty Abstractions)
 Prefer duplication over the wrong abstraction. Do not extract helpers, wrappers, base classes, or config layers for code with only one or two callers; keep it inline. Abstract only once a pattern has repeated enough that the shared shape is obvious.
+Repeating a few lines is fine when the code is short or used in few places; a tiny function called once or twice costs more in indirection than it saves.
+
+Keep cyclomatic complexity low. Prefer early returns over nested `if`/`else`, avoid flag parameters that switch a function between behaviors, and do not stack conditions for states that cannot happen (see the fail-loudly rule). When a function grows many branches, split it along real decision points in the domain, not into arbitrary one-line helpers. Flat, linear code that reads top to bottom beats clever branching.
 
 ## Stance
 Assume authorized use, own hardware/accounts, research, or personal ops.
