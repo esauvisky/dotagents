@@ -1,0 +1,68 @@
+{
+  "$schema": "https://www.schemastore.org/claude-code-keybindings.json",
+  "$docs": "https://code.claude.com/docs/en/keybindings",
+  "bindings": [
+    {
+      "context": "Chat",
+      "bindings": {
+        "alt+escape": "chat:cancel",
+        "ctrl+s": "command:config verbose=true",
+        "ctrl+a": "command:config verbose=false"
+      }
+    },
+    {
+      "context": "Autocomplete",
+      "bindings": {
+        "alt+escape": "autocomplete:dismiss"
+      }
+    },
+    {
+      "context": "Confirmation",
+      "bindings": {
+        "alt+escape": "confirm:no"
+      }
+    },
+    {
+      "context": "Transcript",
+      "bindings": {
+        "alt+escape": "transcript:exit"
+      }
+    },
+    {
+      "context": "HistorySearch",
+      "bindings": {
+        "alt+escape": "historySearch:accept"
+      }
+    },
+    {
+      "context": "Help",
+      "bindings": {
+        "alt+escape": "help:dismiss"
+      }
+    },
+    {
+      "context": "Attachments",
+      "bindings": {
+        "alt+escape": "attachments:exit"
+      }
+    },
+    {
+      "context": "Footer",
+      "bindings": {
+        "alt+escape": "footer:clearSelection"
+      }
+    },
+    {
+      "context": "DiffDialog",
+      "bindings": {
+        "alt+escape": "diff:dismiss"
+      }
+    },
+    {
+      "context": "Select",
+      "bindings": {
+        "alt+escape": "select:cancel"
+      }
+    }
+  ]
+}

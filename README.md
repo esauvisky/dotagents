@@ -16,6 +16,12 @@ My global agent configuration: one `AGENTS.md` with instructions, skills, slash 
 | `skills/compress-commits` | Rewrites local, unpushed commits into a few clean feature commits. |
 | `skills/humanizer` | Strips AI writing patterns and stock phrasing from prose. |
 | `skills/local-first-device` | Researches a new smart device, ranks the most local ways to integrate it with the home server (HA, Z2M, ESPHome, pihole, MikroTik), and implements the chosen one. Home-infra facts live in a gitignored `references/home-infra.local.md`. |
+| `claude/settings.json` | Shared Claude Code settings: proxy-ready env, side requests switched off, permissions, plugins. Merged into `~/.claude/settings.json`. |
+| `claude/config.json` | Shared global-config keys (MCP servers, UI preferences, the local flag cache). Merged into the file Claude Code reads (`~/.claude.json` or `~/.claude/.config.json`). |
+| `claude/keybindings.json` | Linked as `~/.claude/keybindings.json`. |
+| `claude/locked-files` | Paths kept as empty read-only files so Claude Code cannot store OAuth credentials or download remote settings and policy. |
+| `claude/shell.sh`, `claude/environment.conf` | Launch environment Claude Code ignores in `settings.json`: sourced from `~/.bashrc` and linked into `~/.config/environment.d/`. |
+| `claude/secrets.env.example` | Template for the gitignored `claude/secrets.env` (proxy URL and token). |
 | `skills/learn` | `/learn`: scans the session, proposes skills, commands, hooks, or AGENTS.md entries, and builds the ones you pick. |
 
 ## Commands
@@ -44,10 +50,14 @@ Project-specific. They assume a git repo with a deploy pipeline, and `/release-n
 
 ```
 git clone git@github.com:esauvisky/dotagents.git ~/.agents
+cp ~/.agents/claude/secrets.env.example ~/.agents/claude/secrets.env
+$EDITOR ~/.agents/claude/secrets.env   # proxy URL and your own token
 ~/.agents/install.sh
 ```
 
-`install.sh` creates the symlinks listed below and registers the hooks in `~/.claude/settings.json`. It fails if a conflicting file or link already exists, so it never overwrites a file.
+`install.sh` creates the symlinks listed below, merges `claude/settings.json` plus the two values from `claude/secrets.env` into `~/.claude/settings.json`, merges `claude/config.json` into Claude Code's global config, creates the empty read-only files from `claude/locked-files`, and registers the hooks. Shared values win over local ones on every run; keys the repo does not set are kept. It fails if a conflicting file or link already exists, if `secrets.env` is missing a value, or if a file in `locked-files` holds data, so it never overwrites a file. Rerun it after pulling.
+
+`claude/secrets.env` is gitignored. The token never enters the repo: it only lands in `~/.claude/settings.json` (mode 600). Start a new shell or log in again after the first install so `claude/shell.sh` and `environment.conf` reach Claude Code.
 
 ## Symlinks created by `install.sh`
 
@@ -58,6 +68,8 @@ git clone git@github.com:esauvisky/dotagents.git ~/.agents
 - `~/.claude/skills/<name>` → `skills/<name>` for each skill in `skills/`
 - `~/.local/bin/cfind` → `bin/cfind`
 - `~/.codex/AGENTS.md` → `AGENTS.md` (when `~/.codex` exists)
+- `~/.claude/keybindings.json` → `claude/keybindings.json`
+- `~/.config/environment.d/claude-code.conf` → `claude/environment.conf`
 - `~/.config/opencode/{AGENTS.md,commands,skills}` → `AGENTS.md`, `commands/`, `skills/` (when `~/.config/opencode` exists)
 - `~/.<harness>/skills` → `~/.agents/skills` for each other harness that is installed (`.iflow`, `.qwen`, `.augment`, `.openhands`, `.openclaw`, `.qoder`, `.config/goose`)
 

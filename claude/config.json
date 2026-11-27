@@ -1,0 +1,34 @@
+{
+  "respectGitignore": false,
+  "autoInstallIdeExtension": false,
+  "fileCheckpointingEnabled": false,
+  "codeDiffFooterEnabled": true,
+  "showSpinnerTree": false,
+  "prStatusFooterEnabled": false,
+  "diffSidebarOpen": false,
+  "claudeInChromeDefaultEnabled": false,
+  "externalEditorContext": true,
+  "mcpServers": {
+    "chrome-devtools": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "chrome-devtools-mcp@latest",
+        "--autoConnect"
+      ],
+      "env": {}
+    },
+    "rea": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "rea-agents@6.7.0",
+        "mcp"
+      ]
+    }
+  },
+  "cachedGrowthBookFeatures": {
+    "tengu_cobalt_wren": true
+  }
+}

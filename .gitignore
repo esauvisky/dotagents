@@ -22,6 +22,7 @@
 /skills/local-first-device/evals/
 /skills/local-first-device-workspace/
 /skills/*/references/*.local.md
+/claude/secrets.env
 /commands/session-forge.md
 
 # global ignore file excludes AGENTS.md; this repo publishes it
