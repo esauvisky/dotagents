@@ -20,7 +20,6 @@
     "CLAUDE_CODE_DISABLE_TERMINAL_TITLE": "1",
     "ANTHROPIC_SMALL_FAST_MODEL": "groups/helpers"
   },
-  "includeCoAuthoredBy": false,
   "permissions": {
     "allow": [
       "mcp__claude-in-chrome"
@@ -107,5 +106,13 @@
   "useAutoModeDuringPlan": true,
   "idleCompaction": false,
   "awaySummaryEnabled": false,
-  "promptSuggestionEnabled": false
+  "promptSuggestionEnabled": false,
+  "attribution": {
+    "commit": "",
+    "pr": "",
+    "sessionUrl": false
+  },
+  "sandbox": {
+    "enabled": false
+  }
 }
