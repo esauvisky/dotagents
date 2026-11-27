@@ -11,7 +11,6 @@ My global agent configuration: one `AGENTS.md` with instructions, skills, slash 
 | `commands/deploy.md` | `/deploy`: bump version, commit, push, watch the pipeline. |
 | `commands/release-note.md` | `/release-note`: draft a release announcement from commits and Discord exports. |
 | `hooks/stop-verify.sh` | Stop: reminds you when the repo's `## Checks` command never ran in the session. |
-| `hooks/auto-title.sh` | Stop: every 10 user turns, writes a short AI-generated title for the session. Titles set by hand are never overwritten. |
 | `hooks/split-session.sh` | UserPromptSubmit: a message starting with `%` forks the session into a new terminal. `%<text>` also sends `<text>` to the fork as its first prompt. |
 | `skills/compress-commits` | Rewrites local, unpushed commits into a few clean feature commits. |
 | `skills/humanizer` | Strips AI writing patterns and stock phrasing from prose. |
@@ -83,8 +82,7 @@ Other harnesses see everything in `~/.agents/skills`, including skills installed
 {
   "hooks": {
     "Stop": [
-      {"hooks": [{"type": "command", "command": "$HOME/.claude/hooks/stop-verify.sh"}]},
-      {"hooks": [{"type": "command", "command": "$HOME/.claude/hooks/auto-title.sh"}]}
+      {"hooks": [{"type": "command", "command": "$HOME/.claude/hooks/stop-verify.sh"}]}
     ],
     "UserPromptSubmit": [
       {"hooks": [{"type": "command", "command": "$HOME/.claude/hooks/split-session.sh"}]}

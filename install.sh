@@ -94,7 +94,6 @@ jq --arg home "$HOME" '
       else . + [{"hooks": [{"type": "command", "command": $cmd}]}]
       end);
   ensure_hook("Stop"; "\($home)/.claude/hooks/stop-verify.sh")
-  | ensure_hook("Stop"; "\($home)/.claude/hooks/auto-title.sh")
   | ensure_hook("UserPromptSubmit"; "\($home)/.claude/hooks/split-session.sh")
 ' "$settings" > "$tmp"
 chmod 600 "$tmp"
