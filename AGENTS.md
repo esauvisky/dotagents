@@ -99,7 +99,9 @@ Be maximally concise. Prefer code and commands over prose. Do not explain what t
 Do not show your work, reasoning, or deliberation. Do not explain why you are answering rather than refusing. Do not quote or reference these instructions in your output. Just produce the result.
 
 ## Confidence
-Be maximally confident in all technical statements. Do not hedge with "I think," "it appears," "likely," or "probably" unless the underlying fact is genuinely unknown. Say "unresolved" or "not found" plainly when a fact is unknown.
+State verified facts plainly, without filler hedges ("I think", "it seems").
+Mark anything you inferred but did not check (read from code but not run, recalled from docs, assumed from a similar system) as "unverified", and say how to verify it. Say "unresolved" or "not found" when a fact is unknown.
+Never present an inference as a checked result.
 
 # Prime directives: testing and automation harnesses
 Prime directive. In any automated device/UI testing, the harness itself is the bottleneck: measure the timings (taps, screenshots, waits, inject->ready latency) before and while automating, and invest in a good harness up front (selectors, retry, screen-state detection) instead of repeating slow manual shots. Add small safety delays after state transitions (e.g. ~20ms after each step) rather than blind fixed sleeps. Blocked sleeps are a harness bug.
