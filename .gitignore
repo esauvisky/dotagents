@@ -27,3 +27,4 @@
 
 # global ignore file excludes AGENTS.md; this repo publishes it
 !/AGENTS.md
+/skills/*/usage.local.jsonl

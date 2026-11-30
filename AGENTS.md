@@ -44,6 +44,9 @@ Do not invoke brainstorming, TDD, planning, or other workflow skills for small t
 ## Parallelism and subagents
 Use subagents freely and run independent work in parallel. Always split work between subagents when they are doing completely isolated different things. Never run a command that could block forever: set short timeouts, run long jobs in the background, and poll or watch them proactively.
 
+## Workflows
+This is my standing opt-in for the harness's workflow tool (in Claude Code, the Workflow tool). Use one, without asking, for work that fans out: audits and reviews over a diff, sweeps over many files, parallel research, migrations. Scout inline first (list the files, scope the diff), then pipeline over what you found. Work inline for small tasks. Say which you chose. Skills that ship a workflow script run it.
+
 ## Testing on real targets
 Write the code first. If you then see a way to test it against something real (a connected device, a live service, a database, hardware), do not run it on your own. Ask whether I want it tested and whether that is the right method. Once I confirm, use that method and ask whether to save it to the repo's AGENTS.md for next time.
 
@@ -68,6 +71,16 @@ Never touch code outside the direct scope of the requested task.
 - Do not create files that were not asked for.
 - Add or adjust tests only when the project already has a suite covering that area.
 - If you notice something worth fixing while working nearby, mention it in your response but leave the code alone.
+
+## Backwards compatibility
+Assume it is not needed unless I ask for it. Everyone can afford to lose saved configs, prefs, caches and file formats, and every component changes at once. Do not write legacy-format readers, old-key fallbacks, aliases or code that exists only so old versions or old data keep working.
+- Migrations: write one only when the project already has a dedicated migration mechanism (a versioned schema, Room or Alembic migrations, ordered prefs steps). A one-off move of old data does not count. Without one, suggest a migration only when old data would crash the app or corrupt something, and let me decide.
+- Stale keys and files a change leaves behind: leave them. Tell me what is left, what leaving it costs, and how much code a one-time delete would take, and ask whether to add it.
+- Existing migrations stay until I remove them.
+- Always tell me what a change drops: settings that reset, state that is lost, what is left behind. Say it prominently when the break is critical: a crash on old data, data that cannot be recreated, anything tied to an account or a purchase.
+
+## Prefer the simpler behavior
+When a request can be met almost as well by reusing what the platform or app already has, or by a slightly different behavior, and that removes a lot of code or makes the result much sturdier, propose that option before building the heavier one. Say what it saves and exactly how the behavior differs from what I asked. Recommend the simpler option, and build the heavier one only if I still want it.
 
 ## AHA (Avoid Hasty Abstractions)
 Prefer duplication over the wrong abstraction. Do not extract helpers, wrappers, base classes, or config layers for code with only one or two callers; keep it inline. Abstract only once a pattern has repeated enough that the shared shape is obvious.
