@@ -5,7 +5,7 @@ The lenses grow from what runs find and shrink where they only make noise. Nothi
 ## During a run
 
 - Each finding names the lens item it came from (`item: <tag>`). A finding no item covers gets `item: new` and a `new pattern:` line: the one-line generic check that would have caught it, written as a lens item.
-- The verify pass (SKILL.md step 7) judges the pattern too: CONFIRMED only if it is generic (it would catch the same class of problem in other code) and not already covered by an item.
+- The verify pass (SKILL.md step 6) judges the pattern too: CONFIRMED only if it is generic (it would catch the same class of problem in other code) and not already covered by an item.
 - When the user rejects a finding or corrects a recommendation and gives a reason (a note, an "Other" answer), keep the reason. It becomes a candidate: a narrowed item or a `Not a finding:` line.
 
 ## Usage log
@@ -20,7 +20,7 @@ Items with no findings get a line with zeros, so items that never fire show up. 
 
 ## Lens updates round
 
-More question rounds after step 10, in the `questions.md` format: one question per candidate, at most four per round, as many rounds as it takes. Fixture offers go last.
+More question rounds after step 9, in the `questions.md` format: one question per candidate, at most four per round, as many rounds as it takes. Fixture offers go last.
 
 | Candidate | Options |
 |---|---|

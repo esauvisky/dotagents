@@ -12,7 +12,7 @@ A problem belongs to one item. Where two fit: commented-out code is legacy `[com
 - `[poll-vs-hook]` Polling against event hooks: estimate both (calls per second for the poll, calls per event times events per second for the hook) and recommend the cheaper. No default either way.
 - `[sync-main]` Large synchronous work on the main/UI/game thread: file writes, serialization of big structures, parsing, image decoding.
 - `[whole-rewrite]` Large data in a store that rewrites itself whole on every change.
-- Every number is an estimate marked unverified, with how to measure it.
+- Every number is an estimate marked unverified, with an `investigate` option saying how to measure it.
 
 ## dispose: memory, GC and disposal
 
@@ -50,12 +50,14 @@ Default: compatibility is not needed. Everyone can lose saved configs, prefs, ca
 
 ## tradeoff: simpler behavior
 
-Look for places where a different behavior, even one that departs from what was asked, deletes a lot of code or makes the result much sturdier. Any deviation is allowed; the saving ranks it.
+Look for places where a different behavior, even one that departs from what the branch set out to do, deletes a lot of code or makes the result much sturdier. Any deviation is allowed; the saving ranks it.
 
-- `[intent-first]` Read the intent notes first. State what was asked and where it says so.
-- `[reuse-existing]` Search for what the platform or app already has that would do (theme, palette, widget, screen, flow, asset, API): in the project's docs, SDK, decompiled or dumped sources. Probing a running app is read-only and only after the user agrees.
+- `[reuse-existing]` Search for what the platform or app already has that would do (theme, palette, widget, screen, flow, asset, API): in the project's docs, SDK, decompiled or dumped sources. When only the running app can tell (how it looks, whether it restores its own state), add an `investigate` option.
 - `[price-both]` Price both options: hooks, calls per frame, lines, assets and failure modes removed. Then state the exact behavior difference, in user terms.
-- `[prefer-existing]` Strongly prefer the existing or simpler option, and recommend it even when the user explicitly asked for the heavier one: then quote that request in `asked:` next to the recommendation, so they decide again with the cost in view. Example: a custom palette painted onto shared materials through a hook on the theme switch needs a colour table, paint and restore code, and a restore on every exit; a theme the app already ships needs none of it, at the cost of not getting the exact look asked for. Recommend the shipped theme and quote the request for the custom look.
+- `[same-result]` An alternative is only "the same with less code" if the user gets the same result. Read the algorithm before saying so: a list sorted by score and then reordered for display does not become the top 15 by deleting its last 10 entries. When the result differs, say how in the caveats.
+- `[user-effort]` Price what the user does on every use, next to the lines saved: taps, steps, typing, repeated back presses. An option that saves code but makes a frequent action take more steps is not recommended; if it is offered at all, its caveats give the step count.
+- `[existing-ui]` Before calling an alternative UI more or less code, find the same pattern already in the codebase and price it from that (an existing dialog with an input field and validation, for example). No relative size claim without naming the code it was compared with.
+- `[prefer-existing]` Strongly prefer the existing or simpler option: recommend it, and say in `why` that the custom version is only worth keeping if it is strictly required. Example: a custom palette painted onto shared materials through a hook on the theme switch needs a colour table, paint and restore code, and a restore on every exit; a theme the app already ships needs none of it, at the cost of not getting that exact look. Recommend the shipped theme.
 - `[drop-feature]` Features that could be dropped altogether count too, ranked by what they cost.
 
 ## shape: code shape

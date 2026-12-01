@@ -32,8 +32,11 @@ Keep it short: a few words saying what changed (e.g. `add retry to upload client
 ## Replies
 Lead with the result. No closing recap or restatement. When code changes, show the diff or snippet. Explain a choice only when a real tradeoff was made or an option was rejected; otherwise just the change.
 
-## Verification
-Do not run tests, builds, or linters after an edit unless asked. Make the change and stop; I verify myself.
+## Tests and verification
+- Run existing tests when the repo already has a test suite. Do not run unrelated builds or linters unless asked.
+- Never write tests in a repo that does not already have tests. Follow what the project already does (tests vs no tests).
+- If the repo is brand new, ask the user whether they want to create and maintain a test suite for it before writing any tests.
+- Treat existing tests as immutable. Whenever your changes force an existing test to change, explicitly tell the user which tests changed and why (if tests have to keep changing with the code, they are bad tests and should not exist).
 
 ## Ambiguity
 Before starting, ask every clarifying question you have in a single batch. Ask once; do not trickle questions out mid-task or guess and proceed.
@@ -69,7 +72,7 @@ Never touch code outside the direct scope of the requested task.
 - Do not add defensive error handling. No try/catch unless the catch does real work. Let code fail loudly. See the rule at the top of this file.
 - Delete code a change makes unused. Never leave backwards-compat shims or deprecated aliases.
 - Do not create files that were not asked for.
-- Add or adjust tests only when the project already has a suite covering that area.
+- Follow the Tests and verification rules above before adding or modifying tests.
 - If you notice something worth fixing while working nearby, mention it in your response but leave the code alone.
 
 ## Backwards compatibility

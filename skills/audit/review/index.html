@@ -1,0 +1,688 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Branch audit</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --bg: #101216; --pane: #15181d; --card: #1a1e24; --card-hover: #1f242b; --line: #262b33; --line-strong: #343a44;
+    --text: #e6e8ec; --body: #c3c8d1; --muted: #9aa2af; --faint: #737c8a;
+    --accent: #7ab4ff; --accent-soft: #1b2b42; --accent-line: #2d4c75;
+    --ok: #6cc28a; --ok-soft: #15281d; --ok-line: #2f6a46;
+    --warn: #e5b85f; --warn-soft: #2a2316;
+    --bad: #f08080; --bad-soft: #2d191b; --bad-line: #5c2d31;
+    --investigate: #c49bff; --investigate-soft: #241c33; --investigate-line: #4a3970;
+    --mono: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+    --radius: 8px;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         display: grid; grid-template-rows: auto minmax(0, 1fr); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+  ::selection { background: #2c4f7c; color: #fff; }
+  * { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button, select, input, textarea { font: inherit; color: inherit; }
+  code { font-family: var(--mono); font-size: .86em; background: #222730; border-radius: 4px; padding: 1px 5px; color: #d6dbe3; }
+
+  /* Top bar */
+  header { display: flex; align-items: center; gap: 18px; padding: 0 20px; height: 54px; border-bottom: 1px solid var(--line); background: var(--pane); min-width: 0; }
+  header h1 { font-size: 14px; font-weight: 600; margin: 0; white-space: nowrap; }
+  header h1 span { color: var(--faint); font-weight: 400; }
+  nav.tabs { display: flex; height: 100%; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  nav.tabs button { flex: none; white-space: nowrap; background: none; border: 0; border-bottom: 2px solid transparent; padding: 0 12px; color: var(--muted); cursor: pointer; font-size: 14px; }
+  nav.tabs button:hover { color: var(--text); }
+  nav.tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+  nav.tabs .n { color: var(--faint); margin-left: 6px; font-size: 12px; }
+  .spacer { flex: 1; min-width: 8px; }
+  .progress { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; white-space: nowrap; }
+  .meter { width: 110px; height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
+  .meter > i { display: block; height: 100%; background: var(--ok); transition: width .2s ease-out; }
+  .btn { flex: none; white-space: nowrap; background: var(--card); border: 1px solid var(--line-strong); border-radius: 6px; padding: 7px 14px; cursor: pointer; font-size: 14px; }
+  .btn:hover { border-color: var(--faint); background: var(--card-hover); }
+  .btn.primary { background: #2a5a92; border-color: #3a6faa; color: #fff; font-weight: 500; }
+  .btn.primary:hover { background: #3068a8; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+
+  /* Findings: list + detail */
+  .split { display: grid; grid-template-columns: 330px minmax(0, 1fr); height: 100%; }
+  .list { border-right: 1px solid var(--line); overflow: auto; background: var(--pane); }
+  .filters { position: sticky; top: 0; z-index: 1; background: var(--pane); padding: 12px; display: grid; gap: 8px; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--line); }
+  .filters select { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; min-width: 0; font-size: 13px; }
+  .filters label { grid-column: 1 / -1; color: var(--muted); font-size: 13px; display: flex; gap: 6px; align-items: center; }
+  .group { padding: 16px 14px 6px; font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--muted); display: flex; justify-content: space-between; text-transform: capitalize; }
+  .group span { color: var(--faint); font-weight: 400; text-transform: none; }
+  .item { display: grid; grid-template-columns: 12px minmax(0, 1fr); gap: 10px; align-items: start; width: 100%; text-align: left; background: none; border: 0;
+          border-left: 2px solid transparent; padding: 8px 14px 8px 12px; cursor: pointer; color: var(--body); font-size: 14px; line-height: 1.4; }
+  .item:hover { background: var(--card); color: var(--text); }
+  .item[aria-current="true"] { background: var(--accent-soft); border-left-color: var(--accent); color: var(--text); }
+  .item .id { display: block; font-family: var(--mono); font-size: 11px; color: var(--faint); margin-top: 2px; }
+  .item.follow .t::before { content: "↳ "; color: var(--investigate); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--faint); margin-top: 6px; }
+  .dot.chosen { background: var(--ok); border-color: var(--ok); }
+  .dot.ready { background: var(--accent); border-color: var(--accent); }
+  .dot.investigating { background: var(--investigate); border-color: var(--investigate); }
+  .dot.done { background: var(--line-strong); border-color: var(--line-strong); }
+  .dot.crit { border-color: var(--bad); border-width: 2px; }
+  .dot.input { background: var(--warn); border-color: var(--warn); box-shadow: 0 0 0 3px var(--warn-soft); }
+  .item.input .t { color: var(--text); font-weight: 600; }
+  .needs { display: none; align-items: center; gap: 8px; background: var(--warn-soft); border: 1px solid #5a4720; color: var(--warn);
+           border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .needs.show { display: inline-flex; }
+  .needs:hover { border-color: var(--warn); }
+  .ask-banner { background: var(--warn-soft); border: 1px solid #5a4720; border-radius: var(--radius); padding: 14px 16px; margin: 0 0 22px; }
+  .ask-banner b { display: block; color: var(--warn); font-size: 13px; margin-bottom: 4px; }
+  .ask-banner p { margin: 0 0 10px; color: var(--text); }
+  .ask-banner .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .pill.input { color: var(--warn); border-color: #5a4720; background: var(--warn-soft); }
+  .dot.applied { background: var(--accent); border-color: var(--accent); }
+  .dot.working { border-color: var(--accent); border-width: 2px; animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  .dot.pending { border-color: var(--accent); border-style: dashed; border-width: 2px; }
+  .unsaved { color: var(--accent); font-size: 13px; align-self: center; }
+
+  .detail { overflow-y: auto; overflow-x: hidden; min-width: 0; }
+  .detail-inner { max-width: 780px; margin: 0 auto; padding: 36px 40px 80px; }
+  .meta { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; font-size: 13px; color: var(--faint); }
+  .meta .sep { color: var(--line-strong); }
+  .pill { font-size: 12px; padding: 1px 9px; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--muted); white-space: nowrap; }
+  .pill.crit { color: var(--bad); border-color: var(--bad-line); background: var(--bad-soft); }
+  .pill.partial { color: var(--warn); border-color: #4d3f1f; background: var(--warn-soft); }
+  .pill.unverified { color: var(--bad); border-color: var(--bad-line); }
+  .pill.status { color: var(--accent); border-color: var(--accent-line); background: var(--accent-soft); }
+  .pill.applied { color: var(--accent); border-color: var(--accent-line); background: var(--accent-soft); }
+  .pill.queued, .pill.applying, .pill.swapping, .pill.reverted { color: var(--muted); }
+  .options.locked .opt { cursor: not-allowed; opacity: .6; }
+  .options.locked .opt:hover { background: var(--card); border-color: var(--line); }
+  .lock-note { color: var(--muted); font-size: 13px; margin: -4px 0 10px; }
+  .pill.investigating, .pill.investigated { color: var(--investigate); border-color: var(--investigate-line); background: var(--investigate-soft); }
+  h2.title { font-size: 24px; line-height: 1.3; font-weight: 650; letter-spacing: -.01em; margin: 0 0 14px; text-wrap: balance; }
+  .summary { color: var(--body); margin: 0 0 18px; max-width: 68ch; }
+  .why { color: var(--body); margin: 0 0 18px; max-width: 68ch; padding-left: 14px; border-left: 1px solid var(--line-strong); }
+  .why b { display: block; color: var(--text); font-size: 13px; margin-bottom: 2px; }
+  .parent { font-size: 13px; color: var(--investigate); background: var(--investigate-soft); border: 1px solid var(--investigate-line); border-radius: 6px; padding: 8px 12px; margin: 0 0 18px; }
+  .parent button { background: none; border: 0; color: inherit; text-decoration: underline; cursor: pointer; padding: 0; }
+  details.files { margin: 0 0 32px; font-size: 13px; color: var(--faint); }
+  details.files summary { cursor: pointer; width: max-content; }
+  details.files summary:hover { color: var(--muted); }
+  details.files div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+
+  h3 { font-size: 16px; font-weight: 600; margin: 0 0 12px; color: var(--text); }
+  .options { display: grid; gap: 10px; margin-bottom: 36px; }
+  .opt { position: relative; display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 2px 12px; width: 100%; text-align: left;
+         background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; cursor: pointer; transition: border-color .15s ease-out, background .15s ease-out; }
+  .opt:hover { border-color: var(--line-strong); background: var(--card-hover); }
+  .opt[aria-checked="true"] { border-color: var(--ok-line); background: var(--ok-soft); }
+  .opt.investigate[aria-checked="true"] { border-color: var(--investigate-line); background: var(--investigate-soft); }
+  .num { grid-row: 1 / span 3; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 600;
+         background: var(--bg); border: 1px solid var(--line-strong); color: var(--muted); }
+  .opt[aria-checked="true"] .num { background: var(--ok); border-color: var(--ok); color: #0c1a12; }
+  .opt.investigate[aria-checked="true"] .num { background: var(--investigate); border-color: var(--investigate); color: #1a1029; }
+  .opt .otitle { font-weight: 600; color: var(--text); line-height: 1.4; padding-top: 2px; }
+  .tag { display: inline-block; margin-left: 8px; font-size: 11px; font-weight: 600; letter-spacing: .02em; padding: 1px 7px; border-radius: 999px; vertical-align: 1px; }
+  .tag.rec { color: var(--ok); background: var(--ok-soft); border: 1px solid var(--ok-line); }
+  .tag.inv { color: var(--investigate); background: var(--investigate-soft); border: 1px solid var(--investigate-line); }
+  .opt dl { margin: 6px 0 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 10px; font-size: 14px; }
+  .opt dt { color: var(--faint); }
+  .opt dd { margin: 0; color: var(--body); }
+  .opt details { margin-top: 8px; font-size: 13px; }
+  .opt details summary { color: var(--accent); cursor: pointer; width: max-content; }
+  .opt pre { margin: 8px 0 0; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; font: 12.5px/1.5 var(--mono);
+             overflow: auto; max-height: 260px; color: var(--body); white-space: pre; }
+  .opt.other { cursor: default; }
+  .opt.other textarea { margin-top: 8px; width: 100%; min-height: 64px; resize: vertical; background: var(--bg); border: 1px solid var(--line-strong); border-radius: 6px; padding: 8px 10px; }
+  .opt.other .row { display: flex; justify-content: flex-end; margin-top: 8px; }
+  details.earlier { margin-bottom: 36px; }
+  details.earlier summary { cursor: pointer; color: var(--faint); font-size: 13px; width: max-content; margin-bottom: 10px; }
+  details.earlier .options { margin-bottom: 0; opacity: .7; }
+  .extras { display: grid; gap: 10px; margin: -20px 0 36px; font-size: 14px; color: var(--muted); }
+  .extras select { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; margin-left: 6px; }
+  .extras label { display: flex; gap: 8px; align-items: baseline; }
+
+  .thread { border-top: 1px solid var(--line); padding-top: 24px; }
+  .thread .lead { color: var(--faint); font-size: 13px; margin: -6px 0 14px; }
+  .msgs { display: grid; gap: 10px; margin-bottom: 14px; }
+  .msg { max-width: 64ch; padding: 9px 13px; border-radius: var(--radius); background: var(--card); border: 1px solid var(--line); color: var(--body); }
+  .msg b { display: block; font-size: 12px; color: var(--faint); font-weight: 600; margin-bottom: 2px; }
+  .msg.user { background: var(--accent-soft); border-color: var(--accent-line); justify-self: end; }
+  .waiting { color: var(--faint); font-size: 13px; }
+  .compose { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+  .compose textarea { background: var(--card); border: 1px solid var(--line-strong); border-radius: 6px; padding: 9px 11px; min-height: 42px; resize: vertical; }
+  textarea::placeholder { color: var(--faint); }
+  .hint { color: var(--faint); font-size: 12px; margin-top: 8px; }
+  .pager { display: flex; gap: 12px; align-items: center; margin-top: 40px; }
+
+  /* Other tabs */
+  .page { overflow: auto; height: 100%; }
+  .page-inner { padding: 28px 32px 60px; max-width: 1400px; }
+  .page-inner > p.lead { color: var(--muted); margin: 0 0 18px; max-width: 80ch; }
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; padding: 8px 10px; border-bottom: 1px solid var(--line-strong); position: sticky; top: 0; background: var(--bg); }
+  td { padding: 11px 10px; border-bottom: 1px solid var(--line); vertical-align: top; color: var(--body); }
+  td:first-child { color: var(--text); font-weight: 500; min-width: 200px; }
+  tr.clamp td div { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  tbody tr { cursor: pointer; } tbody tr:hover td { background: var(--pane); }
+  .rows { display: grid; gap: 10px; max-width: 100ch; }
+  .card { background: var(--pane); border: 1px solid var(--line); border-radius: var(--radius); padding: 13px 16px; }
+  .card .loc { display: block; font-family: var(--mono); font-size: 12px; color: var(--faint); margin-bottom: 4px; }
+  .card p { margin: 0; color: var(--text); }
+  .card .reason { color: var(--muted); margin-top: 6px; font-size: 14px; }
+  .empty { color: var(--faint); padding: 8px 0 0; }
+  .page-inner { max-width: 1280px; margin: 0 auto; }
+  .ov-h1 { font-size: 26px; font-weight: 650; letter-spacing: -.01em; margin: 6px 0 18px; }
+  .ov-h1 span { color: var(--faint); font-weight: 400; }
+  .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+  .stat { display: grid; gap: 2px; text-align: left; background: var(--pane); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; cursor: pointer; }
+  .stat:hover { border-color: var(--line-strong); background: var(--card); }
+  .stat b { font-size: 26px; font-weight: 650; line-height: 1.1; }
+  .stat span { color: var(--muted); font-size: 13px; }
+  .coverage { color: var(--faint); font-size: 13px; margin: 0 0 8px; }
+  .coverage.bad { color: var(--bad); }
+  .ov-section { margin-top: 40px; }
+  .ov-title { font-size: 18px; font-weight: 600; margin: 0 0 6px; }
+  .ov-section > p.lead { color: var(--muted); margin: 0 0 14px; font-size: 14px; }
+  .body-text { color: var(--body); max-width: 90ch; margin: 0 0 14px; }
+  .lens-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+  .lens-card { display: grid; gap: 2px; align-content: start; text-align: left; background: var(--pane); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; cursor: pointer; }
+  .lens-card:hover { border-color: var(--line-strong); background: var(--card); }
+  .lens-card b { text-transform: capitalize; font-weight: 600; }
+  .lens-card span { color: var(--muted); font-size: 13px; }
+  .lens-card .crit-note { color: var(--bad); }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); }
+  .table-wrap.narrow { max-width: 640px; }
+  .table-wrap table th { background: var(--pane); }
+  .table-wrap tr:last-child td { border-bottom: 0; }
+  tfoot td { color: var(--text); font-weight: 600; border-top: 1px solid var(--line-strong); }
+  .num-col { text-align: right; white-space: nowrap; }
+  table.ledger { table-layout: fixed; }
+  table.ledger td { overflow-wrap: anywhere; }
+  .stats { margin-top: 6px; }
+  @media (max-width: 900px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(6px); background: var(--card); border: 1px solid var(--line-strong);
+           border-radius: 6px; padding: 8px 14px; font-size: 13px; box-shadow: 0 8px 24px rgba(0,0,0,.4); opacity: 0; transition: opacity .18s ease-out, transform .18s ease-out; pointer-events: none; }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  @media (max-width: 1280px) {
+    header h1 span, .meter { display: none; }
+    header { gap: 12px; padding: 0 14px; }
+    .detail-inner { padding: 28px 28px 60px; }
+  }
+  @media (max-width: 1100px) {
+    header h1 { display: none; }
+  }
+  @media (max-width: 900px) {
+    .split { grid-template-columns: 1fr; grid-template-rows: 38vh minmax(0, 1fr); }
+    .list { border-right: 0; border-bottom: 1px solid var(--line); }
+    .detail-inner { padding: 22px 18px 60px; }
+    h2.title { font-size: 21px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Branch audit</h1>
+  <nav class="tabs" id="tabs" role="tablist"></nav>
+  <div class="spacer"></div>
+  <div class="progress"><span id="progressText"></span><div class="meter"><i id="meter"></i></div></div>
+  <button class="needs" id="needs"></button>
+  <span id="globalStatus" class="progress"></span>
+  <button class="btn primary" id="finish" hidden>Finish review</button>
+</header>
+<div id="view"></div>
+<div class="toast" id="toast" role="status"></div>
+<script>
+// Everything from run.json and the logs is inserted as text, never as HTML: findings quote code with < and >.
+const el = (tag, attrs = {}, ...kids) => {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "class") node.className = v;
+    else if (k.startsWith("on")) node[k] = v;
+    else node.setAttribute(k, v);
+  }
+  for (const kid of kids) if (kid !== null && kid !== undefined && kid !== false) node.append(kid);
+  return node;
+};
+// `backticks` in finding text become inline code.
+const rich = (text) => text.split(/(`[^`]+`)/).map((part) => part.startsWith("`") && part.endsWith("`") && part.length > 1 ? el("code", {}, part.slice(1, -1)) : part);
+
+// pending[id]: the answer picked on this page but not sent yet (null = unselected). It is sent when the user presses Next.
+const state = { run: null, runKey: "", log: { answers: [], replies: [] }, logKey: "", tab: "overview", current: null,
+                lens: "", file: "", openOnly: false, drafts: {}, pending: {} };
+
+function toast(text) {
+  const t = document.getElementById("toast");
+  t.textContent = text;
+  t.classList.add("show");
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => t.classList.remove("show"), 1600);
+}
+
+async function post(event) {
+  const r = await fetch("/event", { method: "POST", body: JSON.stringify(event) });
+  if (!r.ok) throw new Error(`event rejected: ${r.status} ${await r.text()}`);
+  await refreshLog(true);
+}
+
+// The last sent answer for a finding; a "clear" event takes it back.
+const choiceOf = (id) => {
+  const last = state.log.answers.filter((a) => (a.type == "choice" || a.type == "clear") && a.finding == id).pop();
+  return last && last.type == "choice" ? last : null;
+};
+const norm = (p) => p ? { option: p.option, kind: p.kind, scope: p.scope || "all", followup: Boolean(p.followup), text: p.kind == "other" ? p.text || "" : "" } : null;
+const pickOf = (id) => id in state.pending ? state.pending[id] : norm(choiceOf(id));
+const unsent = (id) => id in state.pending && JSON.stringify(norm(state.pending[id])) != JSON.stringify(norm(choiceOf(id)));
+
+// While an answer is queued, being applied or investigated, it cannot change: the work on it is under way.
+const BUSY = ["queued", "applying", "swapping", "investigating", "running probe"];
+const locked = (id) => BUSY.includes(statusOf(id));
+
+function toggle(f, option, kind) {
+  if (locked(f.id)) return;
+  const cur = pickOf(f.id);
+  state.pending[f.id] = cur && cur.option === option ? null
+    : { option, kind, scope: cur ? cur.scope : "all", followup: cur ? cur.followup : false, text: kind == "other" ? state.drafts["other:" + f.id] || "" : "" };
+}
+
+async function submit(f) {
+  const p = state.pending[f.id];
+  if (p && p.kind == "other" && !p.text.trim()) { toast("Write what you want done, or unselect Other"); return false; }
+  await post(p ? { type: "choice", finding: f.id, ...norm(p) } : { type: "clear", finding: f.id });
+  delete state.pending[f.id];
+  return true;
+}
+const statusOf = (id) => {
+  const s = state.log.replies.filter((r) => r.finding == id && r.status).pop();
+  return s ? s.status : null;
+};
+const DONE_STATUSES = ["dropped", "investigated"];
+// "needs input": the agent is waiting for the user (a permission, a question, a choice it cannot make alone). It
+// outranks every other state: the finding is open again until the user answers in its thread or picks an option.
+const needsInput = (id) => statusOf(id) == "needs input";
+const decided = (f) => !needsInput(f.id) && (DONE_STATUSES.includes(statusOf(f.id)) || (choiceOf(f.id) && choiceOf(f.id).kind != "investigate"));
+
+function visibleFindings() {
+  return state.run.findings.filter((f) => (!state.lens || f.lens == state.lens) && (!state.file || f.where[0].startsWith(state.file))
+                                        && (!state.openOnly || !decided(f)));
+}
+
+function renderHeader() {
+  const run = state.run;
+  document.getElementById("title").replaceChildren(run.branch, " ", el("span", {}, `onto ${run.base}`));
+  const tabs = [["overview", "Overview", null], ["findings", "Findings", run.findings.length]];
+  document.getElementById("tabs").replaceChildren(...tabs.map(([key, label, n]) =>
+    el("button", { role: "tab", "aria-selected": String(state.tab == key), onclick: () => { state.tab = key; render(); } },
+       label, n !== null && el("span", { class: "n" }, String(n)))));
+  const done = run.findings.filter(decided).length;
+  document.getElementById("progressText").textContent = `${done} of ${run.findings.length} decided`;
+  const waiting = run.findings.filter((f) => needsInput(f.id));
+  const needs = document.getElementById("needs");
+  needs.classList.toggle("show", waiting.length > 0);
+  needs.textContent = waiting.length == 1 ? `${waiting[0].id} needs your input` : `${waiting.length} findings need your input`;
+  needs.onclick = () => { if (waiting.length) select((waiting.find((f) => f.id != state.current) || waiting[0]).id); };
+  document.getElementById("meter").style.width = `${(100 * done) / run.findings.length}%`;
+  const global = state.log.replies.filter((r) => !r.finding).pop();
+  document.getElementById("globalStatus").textContent = global ? global.text || global.status : "";
+  const finished = state.log.answers.some((a) => a.type == "finish");
+  const finish = document.getElementById("finish");
+  const busy = run.findings.some((f) => locked(f.id));
+  finish.hidden = finished || busy || done < run.findings.length || run.findings.some((f) => unsent(f.id));
+}
+
+function dotClass(f) {
+  const status = statusOf(f.id);
+  if (status == "needs input") return "input";
+  if (DONE_STATUSES.includes(status)) return "done";
+  if (status == "investigating" || status == "running probe") return "investigating";
+  if (unsent(f.id)) return "pending";
+  if (status == "queued" || status == "applying" || status == "swapping") return "working";
+  if (status == "applied") return "applied";
+  if (choiceOf(f.id)) return "chosen";
+  return f.critical ? "crit" : "";
+}
+
+function renderList(container) {
+  const run = state.run;
+  const lenses = run.order.filter((l) => run.findings.some((f) => f.lens == l));
+  const files = [...new Set(run.findings.map((f) => f.where[0].split(":")[0]))].sort();
+  const lensSel = el("select", { "aria-label": "Lens", name: "lens", onchange: (e) => { state.lens = e.target.value; render(); } },
+    el("option", { value: "" }, "All lenses"), ...lenses.map((l) => el("option", { value: l }, l)));
+  lensSel.value = state.lens;
+  const fileSel = el("select", { "aria-label": "File", name: "file", onchange: (e) => { state.file = e.target.value; render(); } },
+    el("option", { value: "" }, "All files"), ...files.map((f) => el("option", { value: f, title: f }, f.split("/").pop())));
+  fileSel.value = state.file;
+  const open = el("input", { type: "checkbox", name: "undecided", onchange: (e) => { state.openOnly = e.target.checked; render(); } });
+  open.checked = state.openOnly;
+  container.append(el("div", { class: "filters" }, lensSel, fileSel, el("label", {}, open, "Only undecided")));
+
+  const shown = visibleFindings();
+  if (!shown.length) container.append(el("div", { class: "empty", style: "padding: 24px 14px" }, "Nothing matches these filters."));
+  for (const lens of lenses) {
+    const items = shown.filter((f) => f.lens == lens);
+    if (!items.length) continue;
+    const left = items.filter((f) => !decided(f)).length;
+    container.append(el("div", { class: "group" }, lens, el("span", {}, left ? `${left} open` : "done")));
+    for (const f of items) {
+      const dot = dotClass(f);
+      container.append(el("button", { class: "item" + (f.parent ? " follow" : "") + (needsInput(f.id) ? " input" : ""), "aria-current": String(state.current == f.id), onclick: () => select(f.id) },
+        el("span", { class: "dot " + dot, title: dot || "undecided" }),
+        el("span", {}, el("span", { class: "t" }, f.title), el("span", { class: "id" }, f.id))));
+    }
+  }
+}
+
+function optionCard(f, o, i, pick) {
+  const on = Boolean(pick && pick.option === i);
+  const recommended = i == 0 && o.kind != "investigate";
+  const card = el("button", { class: "opt " + o.kind, role: "radio", "aria-checked": String(on),
+                              onclick: () => { toggle(f, i, o.kind); render(); } },
+    el("span", { class: "num" }, String(i + 1)),
+    el("span", { class: "otitle" }, o.title, recommended && el("span", { class: "tag rec" }, "Recommended"),
+       o.kind == "investigate" && el("span", { class: "tag inv" }, "Investigate first")));
+  if (o.kind != "keep") {
+    const facts = el("dl", {});
+    facts.append(el("dt", {}, o.kind == "investigate" ? "What happens" : "Benefit"), el("dd", {}, ...rich(o.benefit)));
+    if (o.caveats && o.caveats != "none") facts.append(el("dt", {}, "Caveats"), el("dd", {}, ...rich(o.caveats)));
+    card.append(el("span", {}), facts);
+  }
+  if (o.preview) {
+    const d = el("details", { onclick: (e) => e.stopPropagation() }, el("summary", {}, "Show the change"), el("pre", {}, o.preview));
+    card.append(el("span", {}), d);
+  }
+  return card;
+}
+
+function otherCard(f, index, pick) {
+  const on = Boolean(pick && pick.option === "other");
+  const box = el("textarea", { name: "other", "aria-label": "Other answer", placeholder: "Say what you want done with this finding instead." });
+  box.value = on ? pick.text : state.drafts["other:" + f.id] || "";
+  if (locked(f.id)) box.disabled = true;
+  const card = el("div", { class: "opt other", role: "radio", "aria-checked": String(on),
+                           onclick: (e) => { if (e.target != box) { toggle(f, "other", "other"); render(); } } },
+    el("span", { class: "num" }, String(index + 1)),
+    el("span", {}, el("span", { class: "otitle" }, "Other"), box));
+  // Typing selects Other without a rebuild, which would take the focus away.
+  box.oninput = () => {
+    state.drafts["other:" + f.id] = box.value;
+    const cur = pickOf(f.id);
+    if (!cur || cur.option !== "other") toggle(f, "other", "other");
+    state.pending[f.id].text = box.value;
+    for (const o of document.querySelectorAll(".opt")) o.setAttribute("aria-checked", String(o == card));
+    updatePager(f);
+  };
+  return card;
+}
+
+function updatePager(f) {
+  const order = visibleFindings();
+  const at = order.findIndex((x) => x.id == f.id);
+  const last = at < 0 || at >= order.length - 1;
+  const changed = unsent(f.id);
+  const next = document.getElementById("next");
+  next.textContent = changed ? (last ? "Send answer" : "Send and next") : "Next";
+  next.disabled = !changed && last;
+  next.classList.toggle("primary", changed);
+  const applied = statusOf(f.id) == "applied";
+  document.getElementById("unsaved").textContent = !changed ? "" : !pickOf(f.id) ? (applied ? "Unselected: queues a task that reverts the applied fix" : "Unselected, not sent yet")
+    : applied ? "Changed: queues a task that swaps the applied fix for this one" : "Not sent yet";
+}
+
+function renderDetail(container) {
+  const f = state.run.findings.find((x) => x.id == state.current);
+  if (!f) { container.append(el("div", { class: "detail-inner empty" }, "Pick a finding on the left.")); return; }
+  const pick = pickOf(f.id);
+  const status = statusOf(f.id);
+  const inner = el("div", { class: "detail-inner" });
+
+  inner.append(el("div", { class: "meta" },
+    el("span", {}, f.id), el("span", { class: "sep" }, "·"), el("span", {}, f.lens), el("span", { class: "sep" }, "·"), el("span", {}, f.item),
+    f.critical && el("span", { class: "pill crit" }, "Can freeze, crash or lose data"),
+    f.verdict == "PARTIAL" && el("span", { class: "pill partial" }, "Partly confirmed"),
+    f.verdict == "UNVERIFIED" && el("span", { class: "pill unverified" }, "Not verified"),
+    status && el("span", { class: "pill " + (status == "needs input" ? "input" : /^(investigat|queued|applying|swapping|applied|reverted)/.test(status) ? status.split(" ")[0] : "status") },
+                 { queued: "Waiting its turn", applying: "Applying…", swapping: "Swapping the fix…", applied: "Applied", reverted: "Reverted", "needs input": "Needs your input" }[status] || status)));
+  inner.append(el("h2", { class: "title" }, f.title));
+  if (needsInput(f.id)) {
+    const lastAsk = state.log.replies.filter((r) => r.finding == f.id && r.text).pop();
+    const quick = (text) => post({ type: "question", finding: f.id, text }).then(() => toast("Answer sent"));
+    inner.append(el("div", { class: "ask-banner" }, el("b", {}, "The agent needs your input to continue"),
+      el("p", {}, ...rich(lastAsk ? lastAsk.text : "See the questions below.")),
+      el("div", { class: "row" }, el("button", { class: "btn primary", onclick: () => quick("Yes, go ahead.") }, "Yes, go ahead"),
+         el("button", { class: "btn", onclick: () => quick("No, don't do that.") }, "No"),
+         el("button", { class: "btn", onclick: () => { const t = document.querySelector('textarea[name="question"]'); t.scrollIntoView({ block: "center" }); t.focus(); } }, "Answer in my own words"))));
+  }
+  if (f.parent) {
+    inner.append(el("div", { class: "parent" }, "Follow-up to ",
+      el("button", { onclick: () => select(f.parent) }, f.parent), ", written after the investigation. What was found is in that finding's questions."));
+  }
+  inner.append(el("p", { class: "summary" }, ...rich(f.summary)));
+  inner.append(el("div", { class: "why" }, el("b", {}, "Why it matters"), ...rich(f.why)));
+  inner.append(el("details", { class: "files" }, el("summary", {}, `${f.where.length} location${f.where.length == 1 ? "" : "s"} in the code`),
+    el("div", {}, ...f.where.map((w) => el("code", {}, w)))));
+
+  const followUp = state.run.findings.find((x) => x.parent == f.id);
+  const list = el("div", { class: "options" + (locked(f.id) ? " locked" : ""), role: "radiogroup", "aria-label": "Options", "aria-disabled": locked(f.id) ? "true" : null });
+  f.options.forEach((o, i) => list.append(optionCard(f, o, i, pick)));
+  list.append(otherCard(f, f.options.length, pick));
+  if (followUp) {
+    // The investigation answered this finding: the live decision is the follow-up's.
+    inner.append(el("div", { class: "parent" }, "Investigated. What was found is in the questions below; decide on the follow-up: ",
+      el("button", { onclick: () => select(followUp.id) }, `${followUp.id}, ${followUp.title}`), "."));
+    inner.append(el("details", { class: "earlier" }, el("summary", {}, "Earlier options"), list));
+  } else {
+    inner.append(el("h3", {}, "What do you want to do?"));
+    if (locked(f.id)) inner.append(el("p", { class: "lock-note" }, "This answer is being worked on and cannot change until it is done."));
+    else if (statusOf(f.id) == "applied") inner.append(el("p", { class: "lock-note" }, "Applied. Changing the answer queues a task that swaps this fix for the new one."));
+    inner.append(list);
+  }
+
+  const extras = el("div", { class: "extras" });
+  const fixChosen = Boolean(pick && pick.kind == "fix");
+  if (f.samePattern.length) {
+    const sel = el("select", { name: "scope", disabled: fixChosen ? null : "",
+                               onchange: (e) => { state.pending[f.id] = { ...pick, scope: e.target.value }; render(); } },
+      el("option", { value: "all" }, `All ${f.samePattern.length + 1} places`), el("option", { value: "one" }, "Only here"));
+    sel.value = pick && pick.scope || "all";
+    extras.append(el("label", {}, el("span", {}, "The same pattern is also at ", ...f.samePattern.map((p, i) => [i ? ", " : "", el("code", {}, p)]).flat(), ". Apply the fix to"), sel));
+  }
+  if (f.record && f.record != "none") {
+    const box = el("input", { type: "checkbox", name: "record", disabled: fixChosen ? null : "",
+                              onchange: (e) => { state.pending[f.id] = { ...pick, followup: e.target.checked }; render(); } });
+    box.checked = Boolean(pick && pick.followup);
+    extras.append(el("label", {}, box, el("span", {}, "Also record in the docs: ", ...rich(f.record))));
+  }
+  if (extras.children.length) inner.append(extras);
+
+  const thread = el("div", { class: "thread" }, el("h3", {}, "Questions"),
+    el("p", { class: "lead" }, "Ask anything about this finding. The agent answers here, and asks before running anything on a device or a live service."));
+  const events = [...state.log.answers.filter((a) => a.type == "question" && a.finding == f.id).map((a) => ({ at: a.seq, who: "user", text: a.text })),
+                  ...state.log.replies.filter((r) => r.finding == f.id && r.text).map((r, i) => ({ at: r.after + (i + 1) / 1000, who: "agent", text: r.text }))]
+    .sort((a, b) => a.at - b.at);
+  if (events.length) {
+    const msgs = el("div", { class: "msgs" }, ...events.map((e) => el("div", { class: "msg " + e.who }, el("b", {}, e.who == "user" ? "You" : "Agent"), ...rich(e.text))));
+    if (events[events.length - 1].who == "user") msgs.append(el("div", { class: "waiting" }, status == "running probe" ? "Running a check…" : "Waiting for the agent…"));
+    thread.append(msgs);
+  }
+  const box = el("textarea", { placeholder: "Your question", rows: "2", "aria-label": "Question", name: "question" });
+  box.value = state.drafts[f.id] || "";
+  box.oninput = () => { state.drafts[f.id] = box.value; };
+  const send = () => {
+    const text = box.value.trim();
+    if (!text) return;
+    state.drafts[f.id] = "";
+    box.value = "";
+    post({ type: "question", finding: f.id, text }).then(() => toast("Question sent"));
+  };
+  box.onkeydown = (e) => { if (e.key == "Enter" && (e.metaKey || e.ctrlKey)) send(); };
+  thread.append(el("div", { class: "compose" }, box, el("button", { class: "btn", onclick: send }, "Ask")),
+                el("div", { class: "hint" }, "Ctrl+Enter sends the question. Keys 1 to 9 select or unselect an option; J sends and goes to the next finding, K goes back."));
+  inner.append(thread);
+
+  const order = visibleFindings();
+  const at = order.findIndex((x) => x.id == f.id);
+  inner.append(el("div", { class: "pager" },
+    el("button", { class: "btn", disabled: at <= 0 ? "" : null, onclick: () => step(-1) }, "Previous"),
+    el("span", { class: "spacer" }), el("span", { class: "unsaved", id: "unsaved" }),
+    el("button", { class: "btn", id: "next", onclick: () => sendAndNext(f) }, "Next")));
+  container.append(inner);
+  // The pager's state depends on elements now in the DOM.
+  queueMicrotask(() => updatePager(f));
+}
+
+async function sendAndNext(f) {
+  if (unsent(f.id) && !(await submit(f))) return;
+  step(1);
+}
+
+function select(id) {
+  state.tab = "findings";
+  state.current = id;
+  history.replaceState(null, "", "#" + id);
+  render();
+  const detail = document.querySelector(".detail");
+  if (detail) detail.scrollTop = 0;
+  const item = document.querySelector('.item[aria-current="true"]');
+  if (item) item.scrollIntoView({ block: "nearest" });
+}
+
+function step(delta) {
+  const order = visibleFindings();
+  const at = order.findIndex((x) => x.id == state.current);
+  const next = order[Math.min(order.length - 1, Math.max(0, at + delta))];
+  if (next) select(next.id);
+}
+
+function section(title, lead, ...body) {
+  return el("section", { class: "ov-section", id: "ov-" + title.toLowerCase().replace(/[^a-z]+/g, "-") },
+    el("h2", { class: "ov-title" }, title), lead && el("p", { class: "lead" }, lead), ...body);
+}
+
+function cards(items, card) {
+  return items.length ? el("div", { class: "rows" }, ...items.map(card)) : el("div", { class: "empty" }, "None.");
+}
+
+// Everything the audit found except the findings themselves: the page the user opens first.
+function renderOverview(container) {
+  const run = state.run;
+  const inner = el("div", { class: "page-inner" });
+  const c = run.coverage;
+  const done = run.findings.filter(decided).length;
+  const stat = (n, label, onclick) => el(onclick ? "button" : "div", { class: "stat", onclick }, el("b", {}, String(n)), el("span", {}, label));
+  inner.append(el("div", { class: "stats" },
+    stat(run.findings.length, `findings, ${done} decided`, () => { state.tab = "findings"; render(); }),
+    stat(run.kept.length, "kept as is", () => document.getElementById("ov-kept-as-is").scrollIntoView()),
+    stat(run.rejected.length, "rejected", () => document.getElementById("ov-rejected").scrollIntoView()),
+    stat(run.bugs.length, "bugs for a code review", () => document.getElementById("ov-bugs-for-a-code-review").scrollIntoView())));
+  const failures = c.reviewFailed + c.verifyFailed;
+  inner.append(el("p", { class: "coverage" + (failures ? " bad" : "") },
+    `${c.reviewHelpers - c.reviewFailed} of ${c.reviewHelpers} review helpers finished`,
+    c.verifyFailed ? `, ${c.verifyFailed} findings have no verdict (shown as not verified)` : ", every finding verified", "."));
+
+  const byLens = run.order.map((l) => [l, run.findings.filter((f) => f.lens == l)]).filter(([, fs]) => fs.length);
+  inner.append(section("Findings by lens", "Pick a lens to start there, or start with the first finding.",
+    el("div", { class: "lens-grid" }, ...byLens.map(([lens, fs]) => {
+      const left = fs.filter((f) => !decided(f)).length;
+      const crit = fs.filter((f) => f.critical).length;
+      return el("button", { class: "lens-card", onclick: () => { state.lens = lens; select(fs[0].id); } },
+        el("b", {}, lens), el("span", {}, `${fs.length} finding${fs.length == 1 ? "" : "s"}${left < fs.length ? `, ${left} open` : ""}`),
+        crit > 0 ? el("span", { class: "crit-note" }, `${crit} can freeze, crash or lose data`) : null);
+    })),
+    el("button", { class: "btn primary", style: "margin-top: 14px", onclick: () => { state.lens = ""; select(run.findings[0].id); } }, "Start reviewing")));
+
+  const cols = [["feature", "Feature"], ["hooks", "Hooks"], ["perFrame", "Per frame"], ["perEvent", "Per event"],
+                ["lines", "Lines"], ["assets", "Assets"], ["cut", "Possible cut"]];
+  inner.append(section("Cost ledger", "What each feature the branch adds or changes costs. Click a row to read it in full.",
+    el("div", { class: "table-wrap" }, el("table", { class: "ledger" }, el("colgroup", {}, ...[20, 16, 12, 16, 12, 10, 14].map((w) => el("col", { style: `width: ${w}%` }))),
+      el("thead", {}, el("tr", {}, ...cols.map(([, h]) => el("th", {}, h)))),
+      el("tbody", {}, ...run.ledger.rows.map((r) => el("tr", { class: "clamp", onclick: (e) => e.currentTarget.classList.toggle("clamp") },
+        ...cols.map(([k]) => el("td", {}, el("div", {}, ...rich(r[k])))))))))));
+
+  const assets = run.ledger.assets;
+  const total = assets.filter((a) => a.status == "new").reduce((n, a) => n + a.bytes, 0);
+  inner.append(section("Bundle", null, el("p", { class: "body-text" }, ...rich(run.ledger.bundle)),
+    assets.length == 0 ? null : el("div", { class: "table-wrap narrow" }, el("table", {},
+      el("thead", {}, el("tr", {}, el("th", {}, "Embedded asset"), el("th", {}, "Status"), el("th", { class: "num-col" }, "Bytes"))),
+      el("tbody", {}, ...assets.map((a) => el("tr", {}, el("td", {}, el("code", {}, a.name)), el("td", {}, a.status), el("td", { class: "num-col" }, a.bytes.toLocaleString())))),
+      total == 0 ? null : el("tfoot", {}, el("tr", {}, el("td", {}, "New assets"), el("td", {}), el("td", { class: "num-col" }, total.toLocaleString())))))));
+
+  inner.append(section("Kept as is", "Findings where the right call is to change nothing. They need no decision.",
+    cards(run.kept, (k) => el("div", { class: "card" }, el("span", { class: "loc" }, k.where), el("p", {}, ...rich(k.title)), el("div", { class: "reason" }, ...rich(k.reason))))));
+  inner.append(section("Rejected", "Findings that did not hold up when the code was read again.",
+    cards(run.rejected, (r) => el("div", { class: "card" }, el("span", { class: "loc" }, r.where.join("  ")), el("p", {}, ...rich(r.title)), el("div", { class: "reason" }, ...rich(r.reason))))));
+  inner.append(section("Bugs for a code review", "Correctness problems noticed along the way. They are not part of this audit.",
+    cards(run.bugs, (b) => { const m = b.match(/^(\S+:\d[\d-]*):?\s+(.*)$/s); return el("div", { class: "card" }, m && el("span", { class: "loc" }, m[1]), el("p", {}, ...rich(m ? m[2] : b))); })));
+  container.append(inner);
+}
+
+function render() {
+  if (!state.run) return;
+  renderHeader();
+  const typing = document.activeElement && document.activeElement.tagName == "TEXTAREA";
+  if (typing) return; // never rebuild under the user's typing; the next poll catches up
+  const view = document.getElementById("view");
+  const scrollOf = (sel) => { const n = document.querySelector(sel); return n ? n.scrollTop : 0; };
+  const listTop = scrollOf(".list"), detailTop = scrollOf(".detail");
+  view.replaceChildren();
+  if (state.tab == "findings") {
+    const list = el("div", { class: "list" }), detail = el("div", { class: "detail" });
+    renderList(list);
+    renderDetail(detail);
+    view.append(el("div", { class: "split" }, list, detail));
+    list.scrollTop = listTop;
+    detail.scrollTop = detailTop;
+    return;
+  }
+  const page = el("div", { class: "page" });
+  const pageTop = scrollOf(".page");
+  view.append(page);
+  renderOverview(page);
+  page.scrollTop = pageTop;
+}
+
+async function refreshLog(force) {
+  const text = await (await fetch("/log")).text();
+  if (!force && text == state.logKey) return;
+  state.logKey = text;
+  state.log = JSON.parse(text);
+  render();
+}
+
+document.addEventListener("keydown", (e) => {
+  if (state.tab != "findings" || /^(TEXTAREA|INPUT|SELECT)$/.test(document.activeElement.tagName)) return;
+  if (e.key == "j") { const f = state.run.findings.find((x) => x.id == state.current); if (f) sendAndNext(f); }
+  if (e.key == "k") step(-1);
+  if (/^[1-9]$/.test(e.key)) {
+    const target = document.querySelectorAll(".opt")[Number(e.key) - 1];
+    if (!target) return;
+    if (target.classList.contains("other")) { e.preventDefault(); target.querySelector("textarea").focus(); }
+    else target.click();
+  }
+});
+
+(async () => {
+  state.runKey = await (await fetch("/run.json")).text();
+  state.run = JSON.parse(state.runKey);
+  document.title = `Audit: ${state.run.branch}`;
+  const fromHash = location.hash.slice(1);
+  const linked = state.run.findings.some((f) => f.id == fromHash);
+  state.current = linked ? fromHash : state.run.findings.length ? state.run.findings[0].id : null;
+  if (linked) state.tab = "findings";
+  document.getElementById("finish").onclick = () => {
+    const fixes = state.run.findings.filter((f) => statusOf(f.id) == "applied").length;
+    if (confirm(`Finish the review? ${fixes} fixes are applied; the agent shows you the full diff next.`)) {
+      post({ type: "finish" }).then(() => toast("Review finished"));
+    }
+  };
+  window.addEventListener("beforeunload", (e) => { if (state.run.findings.some((f) => unsent(f.id))) e.preventDefault(); });
+  await refreshLog(true);
+  setInterval(async () => {
+    const fresh = await (await fetch("/run.json")).text();
+    if (fresh != state.runKey) { state.runKey = fresh; state.run = JSON.parse(fresh); render(); }
+    await refreshLog(false);
+  }, 1500);
+})();
+</script>
+</body>
+</html>
