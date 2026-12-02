@@ -11,7 +11,7 @@ My global agent configuration: one `AGENTS.md` with instructions, skills, slash 
 | `commands/deploy.md` | `/deploy`: bump version, commit, push, watch the pipeline. |
 | `commands/release-note.md` | `/release-note`: draft a release announcement from commits and Discord exports. |
 | `hooks/stop-verify.sh` | Stop: reminds you when the repo's `## Checks` command never ran in the session. |
-| `hooks/split-session.sh` | UserPromptSubmit: a message starting with `%` forks the session into a new terminal. `%<text>` also sends `<text>` to the fork as its first prompt. |
+| `hooks/split-session.sh` | UserPromptSubmit: a message starting with `%` forks the session into a new terminal. `%<text>` sends `<text>` to the fork wrapped in a note that it is a fork and must not collide with the original; `%/command` runs the command verbatim. |
 | `skills/compress-commits` | Rewrites local, unpushed commits into a few clean feature commits. |
 | `skills/humanizer` | Strips AI writing patterns and stock phrasing from prose. |
 | `skills/local-first-device` | Researches a new smart device, ranks the most local ways to integrate it with the home server (HA, Z2M, ESPHome, pihole, MikroTik), and implements the chosen one. Home-infra facts live in a gitignored `references/home-infra.local.md`. |
@@ -34,7 +34,7 @@ Requires `claude` and `jq` on `PATH`.
 ### `%` prefix (hook)
 
 - `%` forks the current session into a new `gnome-terminal` window.
-- `%do this and that` forks the session and sends `do this and that` immediately.
+- `%do this and that` forks the session and sends `do this and that`, wrapped in a note naming the parent session and telling the fork to drop the parent's task, avoid colliding with it, and message it when done.
 - `%/learn` forks the session and runs `/learn` there.
 
 The original message is blocked, so it never reaches the model in the current session.
