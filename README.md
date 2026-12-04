@@ -33,13 +33,13 @@ Requires `claude` and `jq` on `PATH`.
 
 ### `%` prefix (hook)
 
-- `%` forks the current session into a new `gnome-terminal` window.
+- `%` forks the current session into a new terminal window, opened with the launcher `install.sh` detected (`gnome-terminal`, `kitty`, `wezterm`, `alacritty`, or Terminal.app on macOS).
 - `%do this and that` forks the session and sends `do this and that`, wrapped in a note naming the parent session and telling the fork to drop the parent's task, avoid colliding with it, and message it when done.
 - `%/learn` forks the session and runs `/learn` there.
 
 The original message is blocked, so it never reaches the model in the current session.
 
-Requires `jq` and `gnome-terminal`. Linux with GNOME.
+Requires `jq` and one of the launchers above. The hook is registered with the launcher as its argument, so `hooks/split-session.sh` opens windows with that launcher only.
 
 ### `/deploy`, `/release-note`
 
@@ -52,11 +52,20 @@ git clone git@github.com:esauvisky/dotagents.git ~/.agents
 ~/.agents/install.sh
 ```
 
-`install.sh` creates the symlinks listed below, merges `claude/settings.json` into `~/.claude/settings.json`, merges `claude/config.json` into Claude Code's global config, creates the empty read-only files from `claude/locked-files`, and registers the hooks. Shared values win over local ones on every run; keys the repo does not set are kept. It fails if a conflicting file or link already exists, or if a file in `locked-files` holds data, so it never overwrites a file. Rerun it after pulling.
+`install.sh` creates the symlinks listed below, merges `claude/settings.json` into `~/.claude/settings.json`, merges `claude/config.json` into Claude Code's global config, creates the empty read-only files from `claude/locked-files`, and registers the hooks. Rerun it after pulling.
+
+Every question is asked before anything changes, in four groups, each defaulting to no (`y/N`):
+
+1. Instruction and config files (`CLAUDE.md`, keybindings, `environment.conf`, `cfind`) that already exist as real files.
+2. Directories and skill links (`hooks/`, `commands/`, `skills/*`, other harness skill dirs) that already exist.
+3. Credential and state files that hold data (`.credentials.json` and similar). Replacing them is the riskiest choice, so this is asked on its own.
+4. Shared settings whose values differ from your local ones. Only keys whose values differ are listed. Yes replaces them with the shared values; no keeps yours and adds only keys you lack.
+
+Whenever a question replaces something, the original moves to `~/.dotagents-backup/<timestamp>/` (mode 700) before the change, and config files are copied there only when their content changes. Answering no keeps the local file, so the question comes back on the next run until you answer yes. Output is colored unless stdout is not a terminal or `NO_COLOR` is set.
 
 Proxy credentials are optional. If `claude/secrets.env` exists, `install.sh` merges its `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN` into `~/.claude/settings.json`; without it, the shared settings are used as-is. `claude/secrets.env` is gitignored, and the token never enters the repo: it only lands in `~/.claude/settings.json` (mode 600). Start a new shell or log in again after the first install so `claude/shell.sh` and `environment.conf` reach Claude Code.
 
-The fork hook (`%`) registers only when a terminal launcher is found: `gnome-terminal`, `kitty`, `wezterm`, `alacritty`, or macOS Terminal/iTerm. Without one, the Stop hook registers and the fork hook is skipped with a message.
+The fork hook (`%`) registers only when a terminal launcher is found: `gnome-terminal`, `kitty`, `wezterm`, `alacritty`, or macOS Terminal. Without one, the Stop hook registers and the fork hook is skipped with a message.
 
 ## Symlinks created by `install.sh`
 
@@ -85,7 +94,7 @@ Other harnesses see everything in `~/.agents/skills`, including skills installed
       {"hooks": [{"type": "command", "command": "$HOME/.claude/hooks/stop-verify.sh"}]}
     ],
     "UserPromptSubmit": [
-      {"hooks": [{"type": "command", "command": "$HOME/.claude/hooks/split-session.sh"}]}
+      {"hooks": [{"type": "command", "command": "$HOME/.claude/hooks/split-session.sh gnome-terminal"}]}
     ]
   }
 }
@@ -96,7 +105,7 @@ Other harnesses see everything in `~/.agents/skills`, including skills installed
 - `claude` (Claude Code CLI)
 - `jq`
 - `git`
-- `gnome-terminal` (for `%`)
+- One terminal launcher for `%`: `gnome-terminal`, `kitty`, `wezterm`, `alacritty`, or macOS Terminal
 - `gio` (for trashing files instead of deleting them)
 
 ## Not included
