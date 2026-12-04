@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+launcher=${1:?usage: split-session.sh <gnome-terminal|kitty|wezterm|alacritty|macos>}
+
 input=$(cat)
 prompt=$(jq -r '.prompt' <<<"$input")
 
@@ -44,6 +46,19 @@ else
   reason="Forked session opened in a new terminal."
 fi
 
-gnome-terminal --working-directory="$cwd" -- bash -c "export CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1; unset CLAUDE_CODE_CHILD_SESSION; $cmd; exec bash"
+script="export CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1; unset CLAUDE_CODE_CHILD_SESSION; $cmd; exec bash"
+
+case "$launcher" in
+  gnome-terminal) gnome-terminal --working-directory="$cwd" -- bash -c "$script" ;;
+  kitty) kitty --directory "$cwd" bash -c "$script" >/dev/null 2>&1 & ;;
+  wezterm) wezterm start --cwd "$cwd" -- bash -c "$script" >/dev/null 2>&1 & ;;
+  alacritty) alacritty --working-directory "$cwd" -e bash -c "$script" >/dev/null 2>&1 & ;;
+  macos)
+    command_file="$(mktemp "${TMPDIR:-/tmp}/split-session.XXXXXX").command"
+    printf '#!/usr/bin/env bash\ncd %q || exit 1\n%s\n' "$cwd" "$script" > "$command_file"
+    chmod +x "$command_file"
+    open -a Terminal "$command_file" ;;
+  *) echo "split-session: unknown launcher '$launcher'" >&2; exit 1 ;;
+esac
 
 jq -n --arg reason "$reason" '{decision: "block", reason: $reason}'
