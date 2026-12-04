@@ -196,8 +196,11 @@
   .table-wrap tr:last-child td { border-bottom: 0; }
   tfoot td { color: var(--text); font-weight: 600; border-top: 1px solid var(--line-strong); }
   .num-col { text-align: right; white-space: nowrap; }
-  table.ledger { table-layout: fixed; }
-  table.ledger td { overflow-wrap: anywhere; }
+  .table-wrap:has(table.ledger) { max-width: 980px; }
+  table.ledger td.num-col, table.ledger th.num-col { width: 1%; padding-left: 18px; }
+  table.ledger td.zero { color: var(--faint); }
+  table.ledger .ledger-row { cursor: pointer; }
+  table.ledger .note-row td { color: var(--muted); font-size: 13.5px; background: var(--bg); padding: 10px 14px 14px; }
   .stats { margin-top: 6px; }
   @media (max-width: 900px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(6px); background: var(--card); border: 1px solid var(--line-strong);
@@ -591,13 +594,19 @@ function renderOverview(container) {
     })),
     el("button", { class: "btn primary", style: "margin-top: 14px", onclick: () => { state.lens = ""; select(run.findings[0].id); } }, "Start reviewing")));
 
-  const cols = [["feature", "Feature"], ["hooks", "Hooks"], ["perFrame", "Per frame"], ["perEvent", "Per event"],
-                ["lines", "Lines"], ["assets", "Assets"], ["cut", "Possible cut"]];
-  inner.append(section("Cost ledger", "What each feature the branch adds or changes costs. Click a row to read it in full.",
-    el("div", { class: "table-wrap" }, el("table", { class: "ledger" }, el("colgroup", {}, ...[20, 16, 12, 16, 12, 10, 14].map((w) => el("col", { style: `width: ${w}%` }))),
-      el("thead", {}, el("tr", {}, ...cols.map(([, h]) => el("th", {}, h)))),
-      el("tbody", {}, ...run.ledger.rows.map((r) => el("tr", { class: "clamp", onclick: (e) => e.currentTarget.classList.toggle("clamp") },
-        ...cols.map(([k]) => el("td", {}, el("div", {}, ...rich(r[k])))))))))));
+  const cols = [["hooks", "Hooks"], ["perFrame", "Calls per frame"], ["perEvent", "Calls per event"], ["lines", "Lines"], ["assets", "Asset bytes"], ["cutLines", "Cut saves"]];
+  const sum = (k) => run.ledger.rows.reduce((n, r) => n + r[k], 0);
+  const ledgerBody = el("tbody", {});
+  for (const r of run.ledger.rows) {
+    const note = el("tr", { class: "note-row", hidden: "" }, el("td", { colspan: String(cols.length + 1) }, ...rich(r.note)));
+    ledgerBody.append(el("tr", { class: "ledger-row", onclick: () => { note.hidden = !note.hidden; } },
+      el("td", {}, r.feature), ...cols.map(([k]) => el("td", { class: "num-col" + (r[k] == 0 ? " zero" : "") }, r[k].toLocaleString()))), note);
+  }
+  inner.append(section("Cost ledger", "What each feature the branch adds or changes costs. Estimates; nothing was measured unless a note says so. Click a row for its note.",
+    el("div", { class: "table-wrap" }, el("table", { class: "ledger" },
+      el("thead", {}, el("tr", {}, el("th", {}, "Feature"), ...cols.map(([, h]) => el("th", { class: "num-col" }, h)))),
+      ledgerBody,
+      el("tfoot", {}, el("tr", {}, el("td", {}, "Total"), ...cols.map(([k]) => el("td", { class: "num-col" }, sum(k).toLocaleString()))))))));
 
   const assets = run.ledger.assets;
   const total = assets.filter((a) => a.status == "new").reduce((n, a) => n + a.bytes, 0);

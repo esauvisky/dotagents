@@ -7,7 +7,7 @@ After the report, every confirmed finding is decided by the user. Two ways, same
 
 ## Order
 
-Lens by lens, in this order: tradeoff, dispose, threads, perf, compat, legacy, shape. Trade-offs come first because they can drop or redesign a whole feature: once one is chosen, remove the later findings that sit inside the dropped or rewritten code. Inside a lens, findings that can freeze, crash or lose data come first; then costliest first: per-frame or per-request cost, then per-event cost, then failure risk, then lines. Say "Round N of about M (lens)" in the first question of each round, and recount M after each tradeoff round, since a chosen tradeoff can remove later findings.
+Lens by lens, in this order: tradeoff, reset, dispose, threads, perf, compat, legacy, shape, harness. Trade-offs come first because they can drop or redesign a whole feature: once one is chosen, remove the later findings that sit inside the dropped or rewritten code. Inside a lens, findings that can freeze, crash or lose data come first; then costliest first: per-frame or per-request cost, then per-event cost, then failure risk, then lines. Say "Round N of about M (lens)" in the first question of each round, and recount M after each tradeoff round, since a chosen tradeoff can remove later findings.
 
 ## One round
 

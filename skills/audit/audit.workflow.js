@@ -69,10 +69,16 @@ const LEDGER = {
       items: {
         type: 'object',
         properties: {
-          feature: { type: 'string' }, hooks: { type: 'string' }, perFrame: { type: 'string' },
-          perEvent: { type: 'string' }, lines: { type: 'string' }, assets: { type: 'string' }, cut: { type: 'string' },
+          feature: { type: 'string', description: 'short name, at most 40 characters' },
+          hooks: { type: 'integer', description: 'hooks or interceptors the feature installs' },
+          perFrame: { type: 'integer', description: 'calls per frame while the feature is active; 0 when it does nothing per frame' },
+          perEvent: { type: 'integer', description: 'calls for one occurrence of its most frequent event (named in note)' },
+          lines: { type: 'integer', description: 'lines the branch adds for it' },
+          assets: { type: 'integer', description: 'bytes of embedded assets it adds' },
+          cutLines: { type: 'integer', description: 'lines the recommended cut removes; 0 when the cut is none' },
+          note: { type: 'string', description: 'one or two plain sentences, using the column names ("Calls per event"), not field names: which event that column counts, what the cut is and what the user would lose, what is estimated' },
         },
-        required: ['feature', 'hooks', 'perFrame', 'perEvent', 'lines', 'assets', 'cut'],
+        required: ['feature', 'hooks', 'perFrame', 'perEvent', 'lines', 'assets', 'cutLines', 'note'],
       },
     },
     assets: {
@@ -125,7 +131,8 @@ phase('Ledger')
 const ledgerP = agent(
   `${ctx}\nThe "Ledger and bundle" section of ${A.skillDir}/lenses.md, only for features with code in these spans:\n` +
   `${A.chunks.flatMap(c => c.spans).join('\n')}\n` +
-  `A "cut" is a concrete removal or simplification you would recommend; write "none" when keeping the feature as is is the better call. ` +
+  `Every cell but feature and note is a single integer: the best estimate, never a range or a sentence. A "cut" is a concrete removal or simplification you would recommend; ` +
+  `when keeping the feature as is is the better call, cutLines is 0 and the note says so. ` +
   `Also run the two branch-wide checks over the whole range, as findings: [i18n-keys] and [persisted-keys] from ${A.skillDir}/lenses.md. ` +
   (A.bundle ? 'Build both bundles as it says.' : 'Skip the bundle build; set bundle to "skipped" and list assets only.'),
   on('review', { label: 'ledger', phase: 'Ledger', schema: LEDGER }))
@@ -157,7 +164,7 @@ const merged = raw.length || (ledger && ledger.rows.length) ? await agent(
   `Conflicting recommendations become options of the one finding. Keep every distinct finding. ` +
   `A finding whose recommended option changes nothing (keep, leave as is, no action) goes to kept with its reason, not to findings; ` +
   `the report lists it, and it gets no question round. ` +
-  `Then add one tradeoff finding (item "ledger-cut") for each ledger "cut" that is not "none", that no finding already covers, ` +
+  `Then add one tradeoff finding (item "ledger-cut") for each ledger row with cutLines above 0 whose cut (in its note) no finding already covers, ` +
   `and whose code lies in the audited chunks; its recommended option is the cut. Keep the finding format (title, summary, why, options).\n` +
   `Findings:\n${JSON.stringify(raw)}\n\nLedger rows:\n${JSON.stringify(ledger ? ledger.rows : [])}`,
   on('verify', { label: 'merge', phase: 'Merge', schema: MERGED })) : { findings: [] }
