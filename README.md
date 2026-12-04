@@ -49,14 +49,14 @@ Project-specific. They assume a git repo with a deploy pipeline, and `/release-n
 
 ```
 git clone git@github.com:esauvisky/dotagents.git ~/.agents
-cp ~/.agents/claude/secrets.env.example ~/.agents/claude/secrets.env
-$EDITOR ~/.agents/claude/secrets.env   # proxy URL and your own token
 ~/.agents/install.sh
 ```
 
-`install.sh` creates the symlinks listed below, merges `claude/settings.json` plus the two values from `claude/secrets.env` into `~/.claude/settings.json`, merges `claude/config.json` into Claude Code's global config, creates the empty read-only files from `claude/locked-files`, and registers the hooks. Shared values win over local ones on every run; keys the repo does not set are kept. It fails if a conflicting file or link already exists, if `secrets.env` is missing a value, or if a file in `locked-files` holds data, so it never overwrites a file. Rerun it after pulling.
+`install.sh` creates the symlinks listed below, merges `claude/settings.json` into `~/.claude/settings.json`, merges `claude/config.json` into Claude Code's global config, creates the empty read-only files from `claude/locked-files`, and registers the hooks. Shared values win over local ones on every run; keys the repo does not set are kept. It fails if a conflicting file or link already exists, or if a file in `locked-files` holds data, so it never overwrites a file. Rerun it after pulling.
 
-`claude/secrets.env` is gitignored. The token never enters the repo: it only lands in `~/.claude/settings.json` (mode 600). Start a new shell or log in again after the first install so `claude/shell.sh` and `environment.conf` reach Claude Code.
+Proxy credentials are optional. If `claude/secrets.env` exists, `install.sh` merges its `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN` into `~/.claude/settings.json`; without it, the shared settings are used as-is. `claude/secrets.env` is gitignored, and the token never enters the repo: it only lands in `~/.claude/settings.json` (mode 600). Start a new shell or log in again after the first install so `claude/shell.sh` and `environment.conf` reach Claude Code.
+
+The fork hook (`%`) registers only when a terminal launcher is found: `gnome-terminal`, `kitty`, `wezterm`, `alacritty`, or macOS Terminal/iTerm. Without one, the Stop hook registers and the fork hook is skipped with a message.
 
 ## Symlinks created by `install.sh`
 
