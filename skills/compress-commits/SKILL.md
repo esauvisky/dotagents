@@ -156,19 +156,29 @@ Any file in the stat that you cannot explain as a deliberate leftover removal me
 
 Pop the stash if you made one.
 
+**Drop the stale branches**, so a history view shows only the rewritten stack. A stale branch is a local branch, other than the current one and the parent, that contains old commits of this stack (`git branch --contains <old-commit>` for the old commits, before the reset) and has no commits of its own beyond them (`git rev-list <old-HEAD>..<branch>` is empty). Add each to the backup bundle, then delete it:
+
+```bash
+BRANCHES_BACKUP="${BACKUP%.bundle}-branches.bundle"
+git bundle create "$BRANCHES_BACKUP" <stale-branch>...      # next to the main backup in /tmp
+git branch -D <stale-branch>
+```
+
+A branch with commits of its own on top of old commits is not stale: leave it, and say in the report that it still sits on the old history (it needs a rebase onto the new stack). A branch checked out in a worktree is never deleted; report it. Remote branches are never touched: deleting one is a push.
+
 Report, in this order:
 
 1. The new commit list (`git log --oneline "$BASE"..HEAD`).
 2. What was removed on purpose relative to the old HEAD, one line each, with the reason.
 3. Any commit that may not build on its own and why.
-4. The restore command: `git reset --hard <BACKUP>`.
+4. The restore command: `git reset --hard <BACKUP>`, and for each deleted stale branch `git fetch <BRANCHES_BACKUP> <branch>:<branch>`.
 5. When step 3b moved the parent: its commits, that it is not pushed, and its restore command `git branch -f <parent> <BASE>` (or `git -C <parent-worktree> reset --hard <BASE>`).
 
 Keep the backup bundle; the user deletes it when they are satisfied.
 
 ## What not to do
 
-- Do not push, and do not create a branch or worktree. Moving the parent forward in step 3b is the only change to refs other than the current branch. The rewrite happens in place on the current branch.
+- Do not push, and do not create a branch or worktree. Moving the parent forward in step 3b and deleting stale branches in step 5 are the only changes to refs other than the current branch. The rewrite happens in place on the current branch.
 - Do not keep a hunk only because an old commit had it; the net diff decides.
 - Do not refactor, rename, reformat, or fix things that are not leftovers of the churn. A cleaner history is the goal, not cleaner code.
 - Do not fold unrelated small changes into a feature commit because they touch the same file. Hunk-level staging exists for exactly this.
