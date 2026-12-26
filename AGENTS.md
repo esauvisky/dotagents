@@ -138,6 +138,8 @@ Always take the fastest route in browser/account automation: skip UI hunting (lo
 # Watchdog hygiene
 Whenever you spawn a background watcher, monitor, or subagent that polls a device, log, or endpoint: it must terminate with the task that created it. Before ending the turn that finishes its parent work, stop every watcher you started (kill the PID, cancel the task, close the session). An orphaned watcher keeps screenshotting and messaging into a finished session at best, and burns compute at worst.
 
+Exception: the device session itself. A live driver with its injected agent, and the device watchdog that belongs to it, stay running when a job finishes, so the user can test the result on the device right away. Stop them only when the user asks, or when the next task needs a fresh session.
+
 # Background jobs and waiting
 - Start long commands with run_in_background so the harness sends a completion notice with the exit status. Do not poll or sleep for them.
 - Optional: when you need to be notified before a command finishes, wait with `pgrep -f <pattern>`, but only with a pattern that cannot match your own shell or monitor command line. Every wait loop has a deadline and prints the log tail when it expires.
