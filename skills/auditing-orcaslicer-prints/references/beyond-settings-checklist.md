@@ -1,0 +1,846 @@
+# Merged 3D-print audit checklist
+
+Source keys are expanded in the legend at the end. Entries marked (covered) are already handled by our skill.
+
+## 1. model-geometry
+
+**Mesh integrity**
+- Mesh is watertight and manifold: every edge shared by exactly 2 triangles with opposite winding, one fan per vertex, no degenerate or duplicate faces.
+  - Automate with trimesh `is_watertight`, `is_winding_consistent`, `volume>0`, `area_faces<1e-10` and `np.unique` on sorted faces. Weld at 1e-5 mm. Or use `check-stl.py` or `cad dfm`.
+  - Exit non-zero in strict mode.
+  - Sources: F1, AH, AC, KH, EJ, PP, CA, KI, JU, OC, AK, TU, FA, K1, BS.
+- Normals point outward: every shell has positive signed volume (`sum a.(b x c)/6`), and the shell count matches intent.
+  - Cavities count as extra shells.
+  - Shells must not touch or self-intersect. Use `BVHTree.overlap`, excluding pairs that share a vertex.
+  - Sources: AH, AC, PP, KH.
+- STL sanity: file non-empty and complete, finite coordinates (within ±1e8), at most 1M triangles (2M flagged "too large"), at most 64 MiB, no NaN. Fail on any violation.
+  - Sources: AH, OC, AC.
+- Every CAD boolean result is a valid single solid.
+  - Check `isValid()` and the solid count after each boolean.
+  - Overlap operands by 0.01 to 0.2 mm to avoid coplanar faces. Use manifold3d or the EXACT solver.
+  - Also check that volume changed and is positive, and that there are 0 loose parts.
+  - Sources: AC, EJ, PP, MF.
+- Non-manifold output diagnosis: a flush subtract needs a 0.1 mm offset; keep a wall of at least 0.4 mm. The slicer import should report 0 open and 0 non-manifold edges.
+  - Sources: EJ.
+- Curved faces exported fine enough (CadQuery tolerance 0.01, `angularTolerance` 0.1, 32+ segments for screw holes, 48 to 96 for bores).
+  - Sources: AC, F1, BS, KH.
+- Floating or disconnected bodies, and "crumb" islands in small text.
+  - Probe the bottom of each body with rays; plate tolerance 0.1 mm.
+  - Report component count per STL.
+  - Sources: BS, JU, F1.
+- Compare before and after an edit. Use a boolean difference or a 3MF compare, because a bbox delta of 0 is not proof.
+  - Sources: AK, CA.
+- Feature polarity and existence.
+  - Raised vs cut-in is checked by ray sampling at 0.05 mm.
+  - A feature must exist as a contour in the cross-section slices.
+  - Declared-intent checks: symmetry, point-inside-feature, point-inside-hole, tool-access path.
+  - Sources: PP, AK, FA.
+- 3MF reader and writer round trip: the slicer loads the 3MF, our reader parses it, and `[Content_Types].xml`, `_rels` and `Metadata/model_settings.config` are present.
+  - Every XML part is well-formed.
+  - No stale `project_settings.config`.
+  - Sources: K1, GM, F2, TK, CL.
+
+**Size and units**
+- Bbox equals designed size within tolerance (0.1 mm). Volume must be sane. Measure the exported mesh, not the CAD BoundBox.
+  - Sources: F1, TC, AH, OC, TP, PP, AC.
+- Unit detection: bbox under about 10 mm, or a mesh under 0.5 units, probably means metres or inches. Blender `scale_length` pitfalls apply. Tripo outputs metres.
+  - Slicer "too small, scale to mm?" prompts must be checked against expected bounds.
+  - Sources: SM, BS, S1, AC, OD, JU.
+- Object count and size agree between our reader and the slicer (0.05 mm tolerance).
+  - Sources: K1.
+- Dimensions come from sourced specs (2 or more sources, comment the source). Caliper beats photo. Post-print, compare one caliper reading to the model.
+  - Sources: F1, OC, EJ, PP, TP.
+- Photo-derived models: likeness/IoU against the photo, then look at the render.
+  - Sources: MF, PP.
+
+**Wall, feature and gap minimums**
+- Minimum wall thickness by ray cast.
+  - Walls under 2 line widths are flagged. The verdict is on the thin share, not the thinnest point.
+  - Sample 2000 to 4000 points, cast along -normal, and warn at 1% thin, fail at 5%.
+  - FDM gates (0.4 mm nozzle): 0.8 minimum, 1.2 functional, 1.6 to 2.4 structural. Per material: PLA 0.8, PETG and ABS 1.0, TPU 1.2.
+  - Avoid sections between 1 and 2 line widths because they become gap fill.
+  - An erosion fallback is `solid.offset(-min_wall/2)`. An inconclusive result means REVISE, not PASS.
+  - Sources: F1, KH, TC, SM, OC, EJ, PP, TU, KC, BS, ME, MO.
+- Fill ratio (volume / bbox volume): under 0.15 is fragile, under 0.3 is thin-walled.
+  - Sources: F1.
+- Minimum feature sizes.
+  - FDM: holes 1 to 2 mm, pins at least 1 to 2.5 mm, gap or slot at least 0.4 to 0.5 mm. Text strokes at least 0.25 to 0.6 mm, height at least 1 to 3 mm, depth at least 0.4 to 0.6 mm.
+  - Raised text at least 0.2 mm tall. Cut-in grooves at least 0.3 mm wide and 0.2 mm deep.
+  - Features under 0.45 mm vanish. A feature must be at least 2x layer height.
+  - Compare small raised text against nozzle and layer height, then confirm in the slicer preview.
+  - Sources: F1, TC, EJ, KH, PP, JU, SM, BS.
+- Narrow gaps and grooves.
+  - Gaps narrower than 0.5 mm (FDM) fill or fuse.
+  - Check the median width via outward rays.
+  - Sources: PP, CR, TC.
+- No knife edges: a convex edge under 45 degrees with material thinner than the wall minimum.
+  - Sources: TC.
+- Tip flare.
+  - Thin ends print 0.1 to 0.15 mm wide.
+  - Narrow the model for the last 2 mm; it is not visible in G-code.
+  - Sources: S1.
+
+**Overhangs, bridges and supports**
+- Overhang detection from face normals, with `angle = arccos(n . [0,0,-1])`.
+  - Thresholds are 45 deg from vertical (50 for PLA, 40 to 45 for PETG), and up to 55 to 60 on tuned machines.
+  - Warn at more than 5% of surface area, fail at 20%. Alternatively use area-weighted face area.
+  - Exclude bed-contact faces and faces within 0.15 mm of the bed.
+  - Estimate support volume by ray-casting down.
+  - Group regions as small (width 3 mm or less), bridge (flat, spans 30 mm or less) or overhang.
+  - Sources: F1, KH, TU, MG, AC, TC, BS, HH, CR, NX, OC, PP, S1, SM, ME, EJ.
+- Bridge span limit: 10 mm clean, up to about 50 mm sags (PLA 50 to 80, PETG 30 to 50).
+  - Horizontal holes up to 10 mm sag; use a teardrop or flat top.
+  - The slicer's "Long bridging extrusions" warning is actionable.
+  - Sources: KH, F1, TC, EJ, DZ, KC, SM.
+- Support design: avoid supports in enclosed spaces. Keep supports out of joints. Support gap for PETG is 0.1 to 0.25 mm.
+  - Enforcer-only supports are `support_material=1` with `auto=0`. Check that supports really exist in the G-code.
+  - Sources: EJ, S1, KH, CR, SM.
+- Orientation-dependent surface quality: stair-stepping on slopes under 20 degrees; use 0.10 to 0.15 mm layers or variable layer height. Faces on supports are rough.
+  - Sources: KH, TC.
+
+**Design rules**
+- Print-friendly minimums table: hole clearance 0.2 to 0.3 mm, press interference 0.1 to 0.15 mm, bottom chamfer 0.5 to 1 mm, ribs 0.6x to 1x wall and at most 3x tall. Fillet inner corners at least 1 mm.
+  - Sources: F1, KH.
+- Chamfer bed-side edges (0.4 to 0.5 mm) rather than filleting them.
+  - Sources: F1, KH, EJ, FA, DZ.
+- Vertical holes print undersized.
+  - Print a coupon, measure it, then compensate by the shortfall. Alternatives are slicer compensation or drilling.
+  - Rule of thumb: +0.2 mm on radius for holes up to 5 mm, +0.1 mm above that.
+  - Sources: AC, EJ, BS, MO, OM.
+- Strength features: fillet load-bearing corners, add perimeters before infill, layer lines parallel to bending stress.
+  - Sources: KH, F1.
+- Moulding-prototype rules: uniform wall, 3:1 thickness change, rib and boss ratios, draft, shrink.
+  - Sources: AC.
+- Other manufacturing processes in the same skills (CNC, laser, sheet, resin, SLS).
+  - Sources: KH, TC, AC.
+- Delivery recipe: material, layer, walls, infill, supports, orientation and reason.
+  - Sources: OC, F1.
+- Model-authoring gotchas: apply transforms before measuring, bevel before booleans, text extrudes both ways.
+  - Sources: MF, PP, OC.
+- Parametric-first modelling, with the source, STL and G-code in one folder.
+  - Sources: CA.
+- Gridfinity bin validation, and a pocket from scan outline.
+  - Sources: F1.
+- Keychain eyelet loops and inlays.
+  - Sources: KF, MF.
+- Scale-model detail budget (size = real/scale).
+  - Sources: PP.
+- STEP export check: one valid solid whose volume matches the STL.
+  - Sources: NX.
+- Render hygiene: view the sheet; avoid coplanar z-fight.
+  - Sources: NX.
+- Mesh export tolerance and format.
+  - Sources: KH.
+- Detect cylindrical holes (centre, diameter), then resize holes to a target diameter.
+  - Sources: CA.
+- Repair after defects (degenerate faces, flipped normals), and re-check after.
+  - Sources: CA, BS.
+- Do not run mesh repair on real downloaded models; cleanup can delete geometry.
+  - Sources: CL.
+- Mesh-health score out of 10, capped at 4 on hard failures.
+  - Sources: BS, SM.
+- 11-point printability report: wall, overhang, flat base, islands, watertight, volume, detail, infill, layers, shrink, units.
+  - Sources: SM.
+- Gate order: seating parts touch, no unintended interference, given dimensions match, then process checks. Never shrink a specified feature to pass.
+  - Sources: AG.
+- Spec v2 measured acceptance: dimensions with nominal and tolerance; only measured or user sources can block.
+  - Sources: TP.
+- Hollow parts: trapped volumes need escape holes (resin and powder processes). FDM prints a sealed cavity as infill.
+  - Sources: TC.
+- Hand-off of painted or complex features that need the GUI (paint, cut, boolean, variable layer height).
+  - Sources: S1, KH.
+- Slicer warnings per plate, and repaired triangles.
+  - Sources: K1.
+- Look at the slicer's own renders (7 fixed views). Per-triangle paint on coarse faces gives wedges.
+  - Sources: K1.
+- Modifier or part placed where intended (screenshot, centre and size).
+  - Sources: S1.
+- Multi-colour STL set aligned in one frame.
+  - Sources: JU.
+- Per-feature setting rules tied to geometry: miniatures, small features, layer time under about 8 s.
+  - Sources: SM, ME, CR.
+- Unit and meaning traps: `elefant_foot_compensation` is per side, `brim_width` with ears, support angle = 90 - N.
+  - Sources: OM.
+
+## 2. orientation-placement
+
+- Objects sit on the bed (min Z = 0) and are placed inside the printable area.
+  - Sources: K1, AH, OC, KH, AC, F1.
+- Part fits the build volume.
+  - Rotated by 90 degrees allowed; 2 to 5 mm margin per side plus brim.
+  - Check all corners, the round-bed circle and the exclusion zones (`bed_exclude_area`).
+  - Report max scale %.
+  - Remedies in order: rotate, split into identical segments, split at a seam with pins (0.15 to 0.2 mm clearance) and glue or screws.
+  - Sources: F1, AH, TC, KH, S1, PS, F2, CR, BS, CL.
+- Explicit rotation (X, Y, then Z) and scale, then drop to Z=0, then re-check. The slicer must not silently reorient.
+  - Sources: AH, CL.
+- Orientation for strength.
+  - The load must not pull layers apart.
+  - Compute `load_across_layers = |vz|/|v|`, and the narrowest-section "neck ratio" (flag below 0.35).
+  - Rank candidate orientations by a weighted score (strength, supports, bed contact, tip).
+  - Sources: KH, SM, ME, EJ, S1, PS, DZ, TC, MO.
+- Orientation for support need and finish.
+  - Largest flat face down.
+  - Auto-orient only on arbitrary meshes.
+  - Sources: SM, BS, CL, KH.
+- Bed contact area: under 50 mm2 warns (under 15 mm2 per mm of height); point contact under 1 mm2.
+  - Compute from faces with `nz < -0.999` and z under 0.05.
+  - Sources: KH, BS, FA, KF.
+- Tip-over: `height / min footprint > 3`, or free-standing posts over 10x thick. Add a brim.
+  - Geometry-driven brim: 5 mm if height is over 2.5x the base, or contact is under 150 mm2.
+  - Sources: KH, CR, FA, OC.
+- Seam must not land on thin tips or visible faces.
+  - Sources: S1, ME, KH.
+- Warping geometry: large flat parts need round corners (R at least 5 mm), mouse ears or a brim.
+  - Sources: F1, KH, DZ.
+- By-object printing needs `extruder_clearance_radius` between objects.
+  - Sources: S1, OM.
+- Multi-part plate: one coordinate frame, gap of about 10 mm, object labels on.
+  - Plate packing with 2 mm gaps.
+  - Sources: AC, CL.
+- Stable object ids, not positions.
+  - Sources: ME.
+- Holes that print horizontal: teardrop, or rotate vertical.
+  - Sources: KH, AC, DZ.
+- Split large parts along low-stress faces; budget about 1.5 mm for the joint.
+  - Sources: KH, GM.
+- Material and bed orientation notes: X1C rotate -45.
+  - Sources: OM.
+- Resin orientation.
+  - Sources: PP.
+- Multi-part project planning, and per-print risk list.
+  - Sources: PS, CR.
+
+## 3. mating-fit
+
+- Parts do not intersect when assembled (tolerance 1e-3 mm3), and a shift of clearance + 0.1 mm along each axis still captures at least 1 mm3.
+  - Use CadQuery `intersect` volume; test in each pose; test in both directions.
+  - Sources: F1, CA, JU, KH, FA.
+- Fit for a real PCB or mating part: test mesh points against the closed case with trimesh `contains`.
+  - Do not use OpenSCAD `intersection` with an open mesh; it returns EMPTY and looks like a pass.
+  - Ignore points under 0.02 mm deep.
+  - Sources: NX.
+- Clearance table per process and fit.
+  - FDM: press 0 to 0.1, locating 0.1 to 0.15, sliding 0.2 to 0.3, loose or print-in-place 0.4 to 0.5. Default 0.3 per side.
+  - Material adjustments: TPU about 0.5, PETG +0.1, ABS shrinks 0.5 to 0.7%.
+  - Record per side or diametral.
+  - Name the constants, and print a coupon.
+  - Sources: F1, AC, KH, EJ, OC, NX, JU, MF, DZ, AK.
+- Calibrate fit with a coupon or comb: print, measure, then adjust `xy_contour_compensation`, `xy_hole_compensation`, `elefant_foot_compensation`, or `hole_to_hole_gap`.
+  - Values are per material and per printer.
+  - Say so when clearances are defaults, not measured.
+  - Sources: SM, ME, AK, MO.
+- Elephant foot.
+  - Distinguish base-only flare (per side) from uniform XY oversize.
+  - Chamfer bed edges of mating faces 0.2 to 0.5 mm. Compensation is typically 0.1 to 0.2 mm.
+  - Verify on a cube within 0.05 to 0.1 mm.
+  - Sources: ME, KH, EJ, KF, TC.
+- Fastener holes.
+  - ISO 273 clearance: M3 3.2/3.4/3.6, M4 4.5, M5 5.5.
+  - Heat-set M3 4.0 to 4.2 mm with a wall of at least 1.6 mm and depth of insert length + 1 mm.
+  - Nut pockets: M3 5.5 across flats, M4 7.0.
+  - Thread-forming boss: pilot about 0.8 x d.
+  - Check the screw does not bottom out. Install at torque and look for cracks.
+  - Sources: AC, KH, NX.
+- Printed threads: M8 or larger and coarse; diametral clearance about 0.6.
+  - Sources: AC, KH.
+- Snap-fit strain: `eps = 1.5*y*t/L^2`, compared to allowable (PLA 4 to 8%, about 60% for repeated use). Halve it for an arm printed standing.
+  - Sources: AC.
+- Print-in-place: gap at least 0.3 to 0.4 mm including the first layer. Process fuse thresholds apply. Joints must be freed after printing.
+  - Hard-fail Z gap under 0.3 mm or XY gap under 0.2 mm.
+  - Sources: AC, KF, AT, KH, JU.
+- Locators and enclosures: pin plus slot or diamond (two round pins over-constrain), lid lip, standoffs.
+  - Case minimums: wall at least 1.6 mm, floor 1.2 mm, post OD at least 4.2 mm.
+  - Sources: AC, NX.
+- Mechanism and assembly path.
+  - Sweep rays for passages; each clear ray needs a positive control.
+  - Check the insertion corridor, tool access and disassembly order.
+  - O-ring squeeze (35% volume or less).
+  - Sources: PP, FA, DZ.
+- Adhesive-mounted parts: flat band of at least 20 mm, locating plug, no ribs or text.
+  - Sources: F1.
+- Research mating-product dimensions from at least 2 sources, and take photo measurements correctly (tape at the object edge, read labels). Ask the user before modelling.
+  - Sources: F1, OC, EJ.
+- Connector openings from a measured board; keep at least 1 mm of air above antennas.
+  - Sources: NX.
+- Gridfinity and enclosure pocket sizing.
+  - Sources: F1.
+- Slicer hole compensation (`xy_hole_compensation`) vs `xy_size_compensation`, which also changes outside sizes.
+  - Sources: AC, MO.
+
+## 4. toolpath-per-feature
+
+- Every expected part has real extrusion in the G-code (labels alone are not proof).
+  - Check `EXCLUDE_OBJECT_START`, M486 or `;MESH:` sections.
+  - Flag an object the G-code never extrudes.
+  - Sources: AC, CR.
+- Printed smaller than modelled: compare the mesh cross-section at 25/50/75% height and the first layer to rasterised G-code (0.125 mm grid, 0.75 mm2 threshold).
+  - Sources: CR.
+- Print stops short: last layer more than 0.6 mm below the model top. Top Z equals mesh height within one layer + 0.02 mm. First layer Z equals the configured value.
+  - Sources: CR, AH.
+- Toolpath start checks.
+  - First layers on bed or printed material.
+  - Unsupported starts: under 10% extrusion below, or no plastic within 1.0 mm on the layer below, with islands of at least 1 mm2.
+  - Short runs under 1 mm (tip dots).
+  - Gap layers.
+  - Sources: S1, CR.
+- Raster-coverage checks: micro-pin axis coverage vs nearest segment; no support or brim inside mating windows (parse `; FEATURE: Support*` XY); interface material not used for walls.
+  - Sources: MG.
+- Slice line-width and layer sanity.
+  - Layer height and first layer at most 0.8x nozzle (0.25 to 0.65x for strong parts). Layer height is within machine min/max.
+  - Line width greater than layer height, and at most 5x nozzle.
+  - Over 80% of nozzle weakens bonds (65% for Z-loaded).
+  - Sources: OP, AH, ME.
+- Volumetric flow.
+  - `flow = speed x (width - h(1-pi/4)) x h` against `filament_max_volumetric_speed`.
+  - Compare per feature (walls, infill) at the current temperature. PLA ceiling is about `(T-195)/1.2` mm3/s.
+  - Typical ceilings: stock V6 10 to 15, high-flow 16 to 24.
+  - Derate datasheet values. Re-derive for a large nozzle (wall count = shell / line width).
+  - Include `filament_max_external_volumetric_speed`.
+  - Sources: ME, KH, OP, S1, KC.
+- Thin wall generator: classic drops features narrower than one line, so use Arachne under about 2 line widths (0.8 mm).
+  - `min_bead_width` 50%.
+  - Sources: S1, SM, CR.
+- Gap fill leaves 0.2 mm dots on narrow tips.
+  - Sources: S1.
+- Thin tines lift at layer 2: slow the outer wall, use low acceleration, and apply elephant-foot compensation per object.
+  - Sources: S1, CR.
+- Support and brim presence in the G-code, and a check on the support top gap.
+  - Sources: S1, CR, SM.
+- Support interface rules for miniatures (gap as a multiple of layer height; tip diameter under 1.0 mm kills the interface).
+  - Sources: SM.
+- Strength plan per load type: walls 3/4/6, top/bottom 4/5/6, infill 15/25/45%.
+  - Sources: PS, ME.
+- Slice result numbers: filament_g includes flush. Split into model, support, flush and tower grams per slot, plus highest flow and shortest layer time.
+  - Sources: OM, K1.
+- Multicolour.
+  - Colour boundaries running up a wall change filament every layer; check the time and purge estimate.
+  - Warn on dual-material or toolhead verification.
+  - Sources: BS, MG, CR.
+- Pause-to-embed: `pause_before_z` must be a layer top.
+  - Sources: CR.
+- Parse the slice: time and grams, and warn when the output is unparseable.
+  - Sources: OD.
+- Slice a non-default process or filament explicitly on its intended printer (sweeps may fall back to defaults).
+  - Sources: OP.
+- Plate preview by feature: volumetric_flow_rate view at a layer.
+  - Sources: OM.
+- Material-tied process rules: PETG support gap 0.25, silk PLA speeds, one bed temperature.
+  - Sources: CR.
+- Silk PLA and print-in-place slicer hygiene: bridge flow 0.95, seam not random.
+  - Sources: KF.
+- Feature-bookkeeping: retraction debt, G90/G91/M82/M83/G92 modes, travel vs deposition.
+  - Sources: AH.
+- Model gaps vs line width, flagged to open or to use a smaller nozzle.
+  - Sources: CR.
+- Independent printability audit of the actual slice (hash-bound).
+  - Sources: ES.
+- Heavy or slow diagnosis from `filament_max_volumetric_speed`, density and wall count: see section 8.
+
+## 5. gcode-lint
+
+- Effective settings equal emitted G-code settings for every plan setting; `CONFIG_BLOCK` parsed.
+  - Sources: AH, KH, CR, TC, ME, GR. (covered)
+- Exactly one `CONFIG_BLOCK_START` and `END`, no code inside, no contradictory duplicate keys (15.000 equals 15).
+  - Sources: AH.
+- G-code confirms the right printer: a silent fallback to default profile (`printer_settings_id` starts with `- default`, bed 200x200, reprap flavor, 200 C).
+  - Compare `printer_model`, nozzle, temperature, bed temperature, layer height, `bed_shape`.
+  - Verify with `grep -E '^; (printer_model|printer_settings_id|temperature|bed_temperature) ='`.
+  - Sources: KH, TC, OD, AC.
+- Slice output integrity: fresh output path, non-empty file, and exit 0 with no file is a failure. Scrape the log for warning, outside, empty layer, floating, bridge, collision.
+  - Exit codes: 0 pass, 1 fail, 3 UNVERIFIED.
+  - Sources: AC, KH, K1, S1.
+- Command allow/deny list.
+  - Reject unknown macros, arcs without centre, G10/G11, M206/M218, M600/M601 (when unmodeled), M605, multi-tool T!=0, M200 D!=0, non-finite or huge coordinates, negative feed.
+  - Deny M500/M502/M303/M92/M851/M211/M997/M112/SAVE_CONFIG/RESTART and leveling that saves.
+  - M112, M500 to M502 and M552 to M554 are always rejected on upload.
+  - Sources: AH, AC, KI, FA, RN, GD.
+- Heaters: every M104/M109/M140/M190 within the filament and printer range, wait before the first extrusion, both set to 0 at the end, fan or M84 off.
+  - `M109 S` only waits while heating; use `R` (never on Klipper) or `--cold-start`.
+  - Sources: AC, AH, KI, WS, FA.
+- Motion bounds: every move inside the bed or travel, Z between 0 and build height, tracking G90/G91/G92, arcs and a round bed.
+  - Homed before extruding.
+  - Offsets within limits.
+  - Sources: AC, FA.
+- Bed leveling: `M420 S1` strictly after `G28` (or `S0` for off). `M420 Z10` fade height. Check with `M420 V`.
+  - Sources: MB, AC.
+- Start G-code order: bed heat, nozzle preheat to 150, G28, M420, M109, purge, G92 E0.
+  - Check the START_PRINT macro and its parameters.
+  - Sources: MB, AC, ME.
+- Extrusion state explicit: M82/M83, `G92 E0`, M221 S100 in start G-code.
+  - Sources: AC. (M221 covered)
+- Firmware flavor matches target. Marlin lowercase params and sub-codes are traps. `M862.x` guard lines for model and nozzle (MK4 vs MK4S, high-flow).
+  - Sources: AC, KH.
+- G4 dwell total capped (30 min default).
+  - Sources: AC.
+- `post_process` in a supplied profile executes programs: inspect the inherited value and blank it in a copy. Use `[ \t]*`, not `\s*`, in the regex.
+  - Sources: AC, PS, AH.
+- Header preflight for belt printers (support off, wall sequence). A rule set of 9 in a gate script (not read).
+  - Sources: SH.
+- Header metadata read instead of trusting the filename: material, time, temps, slicer, layer height, filament.
+  - Sources: KI, PH, PS.
+- Report layer count, max Z, time, filament, flavor, arcs, M221 values and M201 to M205 limits.
+  - Sources: AC.
+- Quiet or speed verification: max and P95 `G1 F` after the start macro, M204 values.
+  - Sources: MG.
+- Time and mass estimates: `sum(distance/feed) x 1.1 to 1.3`, and E length x `pi(1.75/2)^2` x density.
+  - Sources: WS.
+- Filament identity from density: mass / (length x 2.405 mm2).
+  - Sources: ME.
+- Slicer and plate-level checks: the slicer renders and slices each plate; layer-change counts match the output (single-filament only).
+  - Sources: K1.
+- Validate a sliced 3MF: ZIP CRC, plate G-code present, layer count, outside flag; re-serialise with no `Failed to serialize` or `NaN`.
+  - Sources: MG, K1.
+- Embedded G-code in the 3MF is byte-equal to the checked G-code (MD5).
+  - Sources: AH, FA.
+- Layer height within printer limits and at most 0.8x nozzle (section 4). Fan range not inverted.
+  - Sources: AH, ME.
+- Line-by-line checks of a coupon G-code: retract-bracketed travels over 5 mm, perimeter loops, render the toolpath.
+  - Sources: JA.
+- G-code is machine-specific; never claim a physical print was tested. Mark unrun checks `not_run`.
+  - Sources: GR, AC.
+- Never hand-write G-code. Use the slicer or profile commands.
+  - Sources: KI, AC.
+- Plate checks: `describe_plate`, `get_slice_warnings`, compare_slices.
+  - A slice is stale after any change.
+  - Check that the settings in the slice equal the current ones.
+  - Sources: ME.
+- Verify through state, not pictures.
+  - Sources: OM.
+- Slice report review (time, grams, warnings, layer colour by feature).
+  - Sources: S1.
+- Check the real slice exit code and log. Slice failure triage by exit code name.
+  - Sources: S1, K1, MG, OP.
+- Profile validators: OrcaSlicer_profile_validator, `check_profile.sh`, physics gate.
+  - Sources: SM, OP, ME.
+- G-code preview video, or first-layer render.
+  - Sources: CL, CR.
+- Offline review of unknown macros.
+  - Sources: RN.
+- Previously covered: height range overlap and carrying `layer_height` (partly covered).
+  - Sources: S1.
+- Colour change, pause or custom G-code written at intended heights (covered).
+  - Sources: S1.
+
+## 6. printer-firmware
+
+- Printer model, nozzle and plate are consistent with the profile. Compatible-printer conditions must hold.
+  - Sources: S1, AH, KH, ME, FA.
+- Profile vs brief consistency: `printer_model`, `gcode_flavor`, one nozzle of declared diameter, zero-origin bed polygon, `filament_type`.
+  - Sources: AH, OP.
+- Firmware must be known, and in scope; flavor matches the host.
+  - Marlin 2 / Klipper / RRF syntax differ.
+  - Retraction differs between direct drive and Bowden.
+  - Sources: AH, SM, AC.
+- Object labels match the host (Klipper `[exclude_object]`, OctoPrint Cancel Objects or M486).
+  - Sources: AC.
+- Slicer/firmware version drift warning; the supported slicer version.
+  - Sources: S1, BS.
+- Klipper config: recommended sections, probe/mesh reachability, saved calibration staleness, TMC current, input shaper, PA, rotation_distance.
+  - Don't hand-edit the `SAVE_CONFIG` block.
+  - Sources: SM, GD, ID.
+- Klipper macro review: Jinja renders before commands run, RESUME preconditions.
+  - Sources: ID.
+- Marlin probing: thermal soak at least 5 min, Z offset sign, M48 repeatability at most 0.005 mm, tramming.
+  - Mesh persisted with `M500`.
+  - Marlin 2 scope only.
+  - Sources: MB.
+- Printer ready and state before acting: `/printer/info`, idle, no active job, filament sensor, firmware version.
+  - Cooldown against duplicate starts.
+  - Printer lock.
+  - Sources: SM, FA, NX, OD, KI, ME.
+- Heater idle watchdog (30 min).
+  - Sources: KI.
+- Bambu: MQTT state, AMS tray, HMS codes.
+  - Third-party control needs LAN-only plus developer mode.
+  - Sources: BS, OD, ME.
+- Filament slot match (AMS type and fibre).
+  - Sources: ME, S1.
+- Dual-nozzle flush arrays.
+  - Sources: MG.
+- Creality K2 facts and the known 7.2 crash.
+  - Sources: S1, NX.
+- Printer limits calibration card.
+  - Sources: PP.
+- Other printer-specific facts (Elegoo SDCP, Flashforge LAN, macOS LAN privacy, Anycubic).
+  - Sources: EG, CR, OD, PS.
+- Never invent presets; never mix presets.
+  - Sources: TC, SM, S1.
+- Hardware-safety gate and approval before motion.
+  - Sources: RL, MB, RN.
+- Out-of-band stop.
+  - Sources: RN.
+- Machine profile fields (printable_area, start G-code as a single string, nozzle variants).
+  - Sources: OP.
+- Silent-ignore checks: misspelled keys and short variant arrays are dropped without error.
+  - Sources: OP.
+- Orca PA is hardware, not material.
+  - Sources: OP.
+- Textured-plate temperature of 0 leaves the bed cold.
+  - Sources: CR, OP.
+- Extruder rotation_distance calibration, belt tension.
+  - Sources: SM.
+- Printer-side auto calibration needs the original plate.
+  - Sources: S1.
+- Firmware purges more than the slicer asks; `flush_into_infill` does nothing on K2.
+  - Sources: S1.
+- Speed mode set after the first layer.
+  - Sources: NX.
+- Printer-onboarding verification and Klipper/Moonraker safe config edit workflow.
+  - Sources: FA, SM.
+- Multi-colour plate facts.
+  - Sources: MF.
+- Printer vs profile match, and printer model selection.
+  - Sources: ME.
+
+## 7. material-environment
+
+- Filament type equals the loaded spool (PETG-GF is not PETG, PLA-CF is not PLA). Compare the G-code material with the loaded spool before printing.
+  - Sources: S1, KI, ME, OD.
+- Temperatures within the datasheet range, per plate type. Check the bed-plate key and `default_bed_type`.
+  - Sources: OP, KH, CR.
+- Materials needing an enclosure or hardened nozzle (ABS, ASA, PA, PC, CF) flagged on printers without one.
+  - Sources: BS, CR, EG, KH.
+- Material by environment: PLA softens at 55 to 60 C and creeps under load, so use PETG or ASA outdoors, hot or carried.
+  - Snaps and living hinges only in PETG.
+  - Not food-safe.
+  - Sources: ME, F1, KH, NX, OC, DZ.
+- Wet filament: dry first (PETG 8 h at 60 C; PLA 8 h at 50). Rough or stringy walls resist all settings.
+  - Sources: S1, ME, SM, CR.
+- Shrinkage and fit: ABS/ASA 0.5 to 0.7%. Material accuracy table.
+  - Sources: F1, EJ, KH, OD.
+- Geometry-tied print recommendation: load-bearing needs walls plus PETG; brim for tall parts; TPU slow without supports.
+  - Sources: F1, KH.
+- PETG on smooth PEI bonds too strongly; use a textured sheet.
+  - Sources: S1, KH.
+- Chamber control keys.
+  - Sources: OP, EG.
+- AMS filament readout.
+  - Sources: OD.
+- Warping risk by material.
+  - Sources: TC, DZ.
+- Two-colour test piece before long multicolour jobs.
+  - Sources: CR.
+- Filament slot truth, per-nozzle preset copies.
+  - Sources: PS.
+
+## 8. post-print-diagnosis
+
+- Calibration order: temperature, max volumetric speed (apply a 0.85 safety factor), PA, flow (`new = old x expected/measured`), retraction, cornering, input shaping, VFA, tolerance.
+  - A flow ratio far from 1.0 or PA far from the preset implies a mechanical problem.
+  - Sources: S1, SM, CR.
+- Defect tables.
+  - Sources: SM, ME, KH, BS, KC.
+  - Warping: first 2 to 3 layers fan off, brim 5 to 10 mm, bed near Tg, enclosure.
+  - First-layer adhesion: Z-offset and cleanliness first, then 15 to 25 mm/s, nozzle +5 to 10 C, line width 105 to 120%.
+  - Stringing: two-tower test, temperature -5 to -10, retraction +0.2 to 0.5, wipe on.
+  - Under-extrusion: walls = width x loops, flow ceiling, clog, calibrate flow.
+  - Delamination: snap a layer-adhesion bar.
+  - Ringing and seam tests.
+  - Slow print: low `filament_max_volumetric_speed`.
+  - Heavy part: density and walls.
+  - Large PETG slab lifts the sheet.
+  - Diagnosis from photos (13 defects).
+  - Sources: S1, ME, PS.
+- Purge waste share warning.
+  - Act on it: fewer colour changes, smaller `flush_multiplier` or matrix, print by object.
+  - Sources: S1, K1.
+- Grams per filament sanity (an accent that weighs as much as the body is over-painted).
+  - Sources: K1.
+- Budgets: time and grams at most plan limits, compared across variants.
+  - Sources: AH, ME, WS.
+- Closing the loop.
+  - Caliper reading vs model.
+  - Test coupon.
+  - Record outcomes and recall earlier prints of the same model.
+  - Reprint only failed objects.
+  - Sources: PP, ME, CR, KI.
+- Read what the print used from the G-code header, not the window.
+  - Sources: PS.
+- Printer logs and history (klippy, moonraker).
+  - Sources: NX, EG, FW.
+- Klipper error table and escalation.
+  - Sources: SM, FW.
+- Molding defects (sink, warp).
+  - Sources: OP, AC.
+- Frequent-errors tables and hook breaks.
+  - Sources: KH, EJ.
+- Leveling-related first-layer symptoms.
+  - Sources: MB.
+- Print-in-place free-up after printing.
+  - Sources: AT.
+
+## 9. during-print-monitoring
+
+- Read-only live state.
+  - OctoPrint `GET /api/job`, Moonraker `print_stats`, Bambu MQTT.
+  - Progress, temperatures, layer, errors.
+  - Sources: AC, SM, ME, OD, BS, OM, OE.
+- Stall detection: no new layer and no change in remaining time for 20 min, or same percent for over 10 min.
+  - Temperature deviation over 15 C is critical.
+  - Poll every 5 to 10 min.
+  - Sources: BS, KI, PH.
+- Notify only on new HMS codes; quote the printer's code, never guess.
+  - Sources: BS, OD, ME.
+- End-of-print detection needs two readings, or 3 idle polls over at least 20 s.
+  - Sources: NX.
+- First-layer monitoring: 3 snapshots, heuristic analysis, auto-pause at confidence 0.8 or higher.
+  - Sources: KI.
+- Incident response table.
+  - Sources: KI.
+- Do not cancel during the K2 4 min preparation.
+  - Sources: NX.
+- Exclude a failed object by label; never guess labels.
+  - Sources: AC, S1.
+- Layer-by-layer visual closed loop with bounded changes (M221, M220).
+  - Sources: MJ.
+- Preview from G-code of the first layer.
+  - Sources: CR.
+- Miniature troubleshooting.
+  - Sources: SM.
+- Printer-control tools are read-only unless the user asks.
+  - Sources: ME, OM.
+
+## 10. print-host-workflow
+
+- Never upload or start without an explicit request; one instruction covers one start.
+  - Sources: AH, AC, ME, KI, TP, OD, SM, KL. (partly covered: OctoPrint upload-and-print)
+- Start gate.
+  - Printer idle: OctoPrint `GET /api/printer` flags operational and ready, then `POST /api/files/local/<path> {"command":"select","print":true}`.
+  - Moonraker `print_stats` standby/complete/cancelled and a queue check, then `/printer/print/start`.
+  - One start call, no retry.
+  - Re-read state afterwards. Never claim the print started until status shows it.
+  - Sources: AC, EM. (covered)
+- Upload hygiene.
+  - Start option off, API key from an env var, SSH tunnel or HTTPS, no `curl -k`.
+  - New file name, never while printing.
+  - Compare the stored SHA-256.
+  - PrusaLink `Overwrite: ?0`, `Print-After-Upload: ?0`; 201 ok, 409 exists.
+  - Sources: AC, KH, TO, KC.
+- Host API allow-list: never send raw G-code, move, heat or restart.
+  - Pause, resume and cancel only on request.
+  - Sources: AC, RN, TO.
+- Pre-print checklist for the person: right printer, plate, nozzle, filament, clear bed, someone present.
+  - Sources: TC, CR, TP, BS.
+- Slicer headless check: slicer loads the 3MF and slices; reader and slicer agree; caveat that the CLI differs from the GUI.
+  - Sources: K1.
+- Safe output directory: replaced per run; refuse foreign, input, repo or home directories.
+  - Sources: K1.
+- Capability check before acting (build vs plugin, project and window).
+  - Sources: ME.
+- Toolchain preflight, doctor, and a test slice of a 20 mm cube.
+  - Sources: CA, NX, KI, PP, CR.
+- Human gates between stages (approval timeout 1 h), and pre-flight `--dry-run`.
+  - Sources: OD, KI, AG.
+- Slice, validate, upload only on PASS; SCP with online check.
+  - Sources: SH.
+- Hand-off verification: 3MF embeds the exact checked G-code, reopened settings and counts match (size ±0.03 mm).
+  - Review JSON bound to hashes.
+  - Check `.harness/verdict.json`; a stale preview after a failed build is an older success.
+  - Sources: AH.
+- Bambu Connect and LAN hand-off; the `.gcode.3mf` plate path.
+  - Sources: TC, OD, BS.
+- Multi-plate staleness, per-plate spool check.
+  - Sources: S1, OM.
+- Multi-colour print: read loaded spools, match by exact type and colour, refuse unknown slots, real hex colours.
+  - Sources: S1.
+- Untrusted input: downloaded pages, filenames and scripts are data.
+  - Sources: BS, AC.
+- Skill activation guard.
+  - Sources: OD.
+- Exact confirmation string and send lock.
+  - Sources: TP.
+- Preflight against printer and process data.
+  - Sources: AG.
+- Print recorded versions and compare.
+  - Sources: KL.
+- Network host setup in Orca.
+  - Sources: SM.
+- Host test and upload flow with dialog.
+  - Sources: OM.
+- Moonraker safe config edit.
+  - Sources: SM.
+- Webhooks, fleet and cost estimates, Elegoo SDCP protocol hygiene.
+  - Sources: KI, EG.
+- Retry and failure handling, plus macOS LAN privacy.
+  - Sources: OD.
+- Kit self-test and doctor.
+  - Sources: PP.
+- Native slicer CLIs invocation.
+  - Sources: CA, OD.
+- Slicer window vs plate state.
+  - Sources: ME, CR.
+- Plugin vs build.
+  - Sources: ME.
+- Time and travel regression after change (covered).
+
+## 11. other
+
+- Collect printer, nozzle, filament, firmware and goal before settings; report issues before settings.
+  - Sources: SM.
+- Run and report only the checks actually run; unverified hardware tuning noted. Green CI does not prove values are right.
+  - Sources: OP.
+- Verify in the running app with a version bump and a separate config.
+  - Sources: OP.
+- Gate before geometry: clarity ledger has no open rows; verify refuses an STL older than the build script.
+  - Sources: PP.
+- Photo quality for measuring (ruler at face height, EXIF).
+  - Sources: PP.
+- Process choice by feature need (FDM, resin, SLS).
+  - Sources: AC.
+- Other manufacturing rules (CNC, laser, sheet, mould).
+  - Sources: KH.
+- Supports, brim and calibration docs in OM not read in detail.
+  - Sources: OM.
+
+## 12. Per-setting value audit (covered)
+
+- Every slicer setting judged against its docs (covered).
+- Never quote a setting from memory: search the key; a setting with no effect is gated by another (covered).
+  - Sources: S1.
+
+---
+
+# Top 10 uncovered checks for the MK3S, 0.6 mm nozzle, PLA battery box with 0.6 mm raised text and a fitting lid
+
+Ranked by value first, then by how easily each can be automated with Python mesh access and the G-code.
+
+1. **Lid-to-box fit as measured geometry.**
+   - Test in the assembled pose that the parts do not intersect (volume under 1e-3 mm3), and that a shift of clearance + 0.1 mm along each axis captures at least 1 mm3.
+   - Use trimesh or CadQuery. Also test that the seating faces touch.
+   - Sources: F1, CA, JU, FA, KH.
+2. **Clearance value per side, per printer and material.**
+   - Compute the actual gap. Compare it to the sliding fit of 0.2 to 0.3 mm per side (0.3 default for FDM).
+   - Account for the 0.6 mm line width: the gap must be at least one bead.
+   - Flag a gap below 0.2 mm, or below 0.76 mm on print-in-place pairs.
+   - Print a coupon for the real value.
+   - Sources: KH, AC, OC, AK.
+3. **Raised text printability against a 0.6 mm nozzle.**
+   - Stroke width must be at least 1 line (0.6 mm) and ideally 2 beads. Height must be at least 0.2 mm, in whole layers.
+   - Use `wall_generator` Arachne for strokes under about 2 line widths, and check that no stroke is narrower than 0.45 mm.
+   - Detect via slicing, then count short extrusion runs and unsupported starts in the G-code.
+   - Sources: PP, JU, TC, S1, EJ, KH.
+4. **Slice-vs-mesh object coverage.**
+   - Compare mesh cross-sections at 25/50/75% height with rasterised extrusion (printed smaller than modelled, dropped detail, object left out).
+   - Run before OctoPrint upload, on the G-code OrcaSlicer produced.
+   - Sources: CR.
+5. **Watertight, manifold, single-shell mesh, with sane bbox and units.**
+   - trimesh: watertight, winding, positive volume, shell count, degenerate faces. Weld at 1e-5.
+   - Bbox equals the designed size within 0.1 mm.
+   - Gate before slicing. Cheap and fully automatable.
+   - Sources: AH, F1, AC, KH, PP, EJ.
+6. **Printer, bed and flavor consistency in the G-code.**
+   - Check no silent fallback to default (`printer_settings_id`, bed shape, flavor marlin2).
+   - Check `M862.3` model and `M862.1` nozzle guard lines match MK3S and 0.6.
+   - Check temperatures stay within PLA and printer limits, and heaters are zeroed at the end.
+   - Check all moves are inside the MK3S bed (250x210x210).
+   - Sources: KH, AC, FA, AH.
+7. **Volumetric flow against the 0.6 mm hotend ceiling.**
+   - `flow = speed x area` per feature compared with `filament_max_volumetric_speed`.
+   - Check that outer wall and top surface have a lower external limit.
+   - Sources: ME, KH, OP, S1.
+8. **Overhang and orientation check for the box and lid.**
+   - Flag face area steeper than 45 to 50 degrees, and estimate support volume.
+   - Check bed contact area and flat-face-down orientation.
+   - Prefer chamfers over fillets on bed-side edges. Lid text face placement for flat printing.
+   - Sources: KH, F1, TU, KH, BS.
+9. **Elephant foot and hole compensation for the lid fit.**
+   - Confirm `elefant_foot_compensation` (per side, about 0.1 to 0.2 mm) and `xy_contour_compensation` / `xy_hole_compensation`, and compare the model's bottom chamfer of 0.2 to 0.5 mm.
+   - Keep these in sync with the clearance in check 2.
+   - Sources: ME, KH, EJ, MO.
+10. **Sliced-3MF and G-code integrity gates.**
+    - Slice output is non-empty and the log is free of warnings.
+    - `post_process` is blank.
+    - Exactly one `CONFIG_BLOCK`.
+    - A command deny list is applied. The G-code header hash is recorded and re-checked after OctoPrint upload (stored SHA-256).
+    - Sources: AC, AH, KH.
+
+Near misses:
+- Wall minimum by ray cast (0.6 mm nozzle gives 1.2 mm per 2 beads).
+- Heat-before-extrude and start-order lint.
+- Supports and brim intruding into the lid seating window.
+
+---
+
+# Source skills worth reading in full
+
+- **github/awesome-copilot skills/3d-printing** (`SKILL.md`, `references/print-hosts.md`, `references/printers-and-slicers.md`): the most complete G-code gate (`check-gcode.py`), plus the OctoPrint start gate and allow-list.
+- **kerryhatcher/cad-skills** (`print-prep`, `prusaslicer`): Prusa-specific. The silent default-profile fallback check, `M862` guard lines, `dfam.md` fit and overhang tables, and `printability.py`.
+- **rsutcliffe/creator5-slicer-mcp** (`slicecheck.py`): the only source that checks the G-code against the mesh section by section (printed smaller than modelled, mid-air starts, object left out). It is directly reusable.
+- **sairaph/creality-slicer-mcp** `thin-features.md`: toolpath analysis for thin features (unsupported starts, short runs) that matches small raised text on a 0.6 mm nozzle.
+- **autonomous-ai/openharness** (`mesh.mjs`, `contract.mjs`, `gcode.mjs`): a strict, throwing contract (effective settings vs `CONFIG_BLOCK`, heater checks, toolpath vs model) in readable code.
+- **MaxEllis/orcaslicer-mcp** (physics knowledge files, `traps.md`): flow-ceiling formulas, profile physics gate, and Orca-specific traps. It matches our OrcaSlicer MCP setup.
+- **OrcaSlicer/orcaslicer-mcp-skills**: the same MCP family; read the output, scene and traps references for plate stats and host upload.
+- **earthtojake/text-to-cad** (`skills/cad/references/manufacturing-printing.md`): the broadest DFM rule set with stated limits (wall, knife edge, bridge, hole) and the `print3d` slice-fallback checks.
+- **heyhi-design/photo-to-print**: ray-cast tests with positive controls, feature polarity, and the minimum text sizes. Useful for the raised text and lid openings.
+- **flowful-ai/cad-skill**: `mating.py` (the fit-capture test) and the `--bed` gate.
+- **kemper/partwright slicer-check**: the reader-vs-slicer cross-check pattern and the contact-sheet review.
+- **OrcaSlicer/OrcaSlicer orca-profiles**: silent-ignore profile traps and validation, if we edit presets.
+
+---
+
+# Unreachable repos
+
+- majiayu000/claude-skill-registry: `bambu-print-troubleshoot` and `bambu-h2c-slice-print` are pointer stubs, and archived copies were not found under the data repo path.
+- majiayu000/claude-skill-registry-data `other/llm-3d-print-monitor/references/*`: only `SKILL.md` and `metadata.json` exist; `playbook.md`, `safety.md` and `stages.md` return 404.
+
+# Legend (source key to URL)
+
+- K1 https://github.com/kemper/partwright
+- F1 https://github.com/flowful-ai/cad-skill
+- S1 https://github.com/sairaph/creality-slicer-mcp
+- AH https://github.com/autonomous-ai/openharness
+- SM https://github.com/santiagomoneta/3d-printing-skills
+- AC https://github.com/github/awesome-copilot (skills/3d-printing)
+- TC https://github.com/earthtojake/text-to-cad
+- OP https://github.com/OrcaSlicer/OrcaSlicer (`.claude/skills/orca-profiles`)
+- ME https://github.com/MaxEllis/orcaslicer-mcp
+- OM https://github.com/OrcaSlicer/orcaslicer-mcp-skills
+- SH https://github.com/tommasobbianchi/ShidaoSlicer
+- KI https://github.com/LeoYeAI/agent-master-skills
+- CA https://github.com/HKUDS/CLI-Anything
+- MB https://github.com/sickn33/agentic-awesome-skills
+- KH https://github.com/kerryhatcher/cad-skills
+- BS https://github.com/heyixuan2/bambu-studio-ai
+- NX https://github.com/Nexus-Organization-Infosec/ClaudeSkills
+- EJ https://github.com/EdwinjJ1/3d-print-skill
+- CL https://github.com/makermate/claw3d-skill
+- OC https://github.com/antoniosilveira/openclaw-3d-printing-skill
+- OD https://github.com/phoenixjyb/openclaw-3dprint
+- EG https://github.com/Flatsher/elegoo-centauri-skill
+- PP https://github.com/heyhi-design/photo-to-print
+- JU https://github.com/julianubico/cadquery-3d-printing
+- AK https://github.com/andreahaku/openscad_claude_skill
+- AT https://github.com/tusosos/articulated-toys
+- CR https://github.com/rsutcliffe/creator5-slicer-mcp
+- KC https://github.com/w1ne/kernelCAD-web
+- TU https://github.com/TurkisiEngineering/turkisi-cad
+- DZ https://github.com/darrenoakey/daz-cad
+- FA https://github.com/Yadunund/fab-agent
+- KF https://github.com/Kamish76/To-Fusion-Skill-Sets
+- PS https://github.com/pri-te-sh/anycubic-slicer-mcp
+- F2 https://github.com/Fei2-Labs/skill-genie
+- AG https://github.com/Significant-Gravitas/AutoGPT
+- TP https://github.com/ThinkArtWork/Print3D
+- MF https://github.com/mfranzon/print3d
+- MG https://github.com/makoshan/vibehw-stack
+- ES https://github.com/EthanSK/magic-wand
+- GM https://github.com/andymai/gridfinity-layout-tool
+- TK https://github.com/Takazudo/claude-resources
+- GD https://github.com/geoffdavis/3DPrinterConfig
+- ID https://github.com/IDcrazy123/All-Config-Voron
+- RN https://github.com/RandyNorthrup/muse-spark-code
+- RL https://github.com/rlaope/oh-my-hermes
+- TO https://github.com/Taku-OS/taku-os
+- DS https://github.com/dsscheib/agent-team
+- WS https://github.com/weisofns/dsh-print3d
+- JA https://github.com/jaak0b/ScanNTune
+- RD https://github.com/Raff-dev/bambu-studio-slicer-mcp
+- OE https://github.com/OctoEverywhere/mcp
+- MJ https://github.com/majiayu000/claude-skill-registry-data
+- FW https://github.com/FracktalWorks/agent-3dprinter-expert
+- KL https://github.com/codeofaxel/Kiln
+- EM https://github.com/ericmilton711/claude-skills
+- PH https://github.com/peterhanily/octoclaw
+- GR https://github.com/ggmm82/righaven
+- HH, MO, MJ, DH: same entries as above where the repo is named in the JSON; for HH and MO the individual `source` URLs in the input list the originating repo.
