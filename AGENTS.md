@@ -29,6 +29,14 @@ Never push (git push, branch push, MR creation, anything that reaches a remote) 
 Single line: subject only, no body, no trailers.
 Keep it short: a few words saying what changed (e.g. `add retry to upload client`). No explanations or rationale.
 
+## Unrelated changes on a work branch
+When I ask you to commit and a change has nothing to do with the current branch's goal (judge by the branch name and its other commits: a CI or harness tweak, a new skill or doc, a fix in an unrelated module), it belongs on the parent branch: the local `develop` (or `main`/`master`) the branch left from. Two ways to get it there, depending on whether the branch needs the change:
+
+- **Standalone** (nothing on the branch uses it, now or in the branch's remaining work): commit it on the parent and leave the branch where it is. The branch picks it up when the parent is merged in. Allowed when the change's files are not changed by the branch (`git diff --name-only <parent>...HEAD` lists none of them), or a trial merge is clean (`git merge-tree --write-tree <parent-with-the-commit> HEAD` exits 0). The branch is never rebased, so this works on a pushed branch too.
+- **Needed by the branch:** commit it on the parent and rebase the branch onto it. Allowed only when none of the branch's own commits are on a remote (`git branch -r --contains <first commit after the parent>` is empty), so no force push is needed.
+
+In both cases the parent must not be checked out in another worktree. When a way is allowed, ask me once, naming the change and which way: put it on `<parent>` (standalone, or with the rebase), or commit it here. To put it on the parent: `git stash push -- <its files>`, `git switch <parent>`, `git stash pop`, commit, `git switch -`, then `git rebase <parent>` only for the needed-by-the-branch way. Stop and tell me on any conflict. Push neither branch. When neither way is allowed, commit on the branch as usual and say which check failed. If I decide it on a change already committed on the branch and not pushed, move it the same way and drop it from the branch.
+
 ## Replies
 Lead with the result. No closing recap or restatement. When code changes, show the diff or snippet. Explain a choice only when a real tradeoff was made or an option was rejected; otherwise just the change.
 
