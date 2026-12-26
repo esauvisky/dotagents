@@ -21,7 +21,7 @@ My global agent configuration: one `AGENTS.md` with instructions, skills, slash 
 | `claude/locked-files` | Paths kept as empty read-only files so Claude Code cannot store OAuth credentials or download remote settings and policy. |
 | `claude/shell.sh`, `claude/environment.conf` | Launch environment Claude Code ignores in `settings.json`: sourced from `~/.bashrc` and linked into `~/.config/environment.d/`. |
 | `claude/secrets.env.example` | Template for the gitignored `claude/secrets.env` (proxy URL and token). |
-| `skills/learn` | `/learn`: scans the session, proposes skills, commands, hooks, or AGENTS.md entries, and builds the ones you pick. |
+| `skills/retro` | `/retro`: scans the session, proposes skills, commands, hooks, or AGENTS.md entries, and builds the ones you pick. |
 
 ## Commands
 
@@ -35,7 +35,7 @@ Requires `claude` and `jq` on `PATH`.
 
 - `%` forks the current session into a new terminal window, opened with the launcher `install.sh` detected (`gnome-terminal`, `kitty`, `wezterm`, `alacritty`, or Terminal.app on macOS).
 - `%do this and that` forks the session and sends `do this and that`, wrapped in a note naming the parent session and telling the fork to drop the parent's task, avoid colliding with it, and message it when done.
-- `%/learn` forks the session and runs `/learn` there.
+- `%/retro` forks the session and runs `/retro` there.
 
 The original message is blocked, so it never reaches the model in the current session.
 

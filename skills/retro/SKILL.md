@@ -1,9 +1,9 @@
 ---
-name: learn
-description: Use when the user runs /learn or asks to turn the current session's lessons into skills, commands, hooks, tools, or AGENTS.md entries. Scans the session transcript, proposes numbered suggestions with evidence, and builds only the ones the user picks.
+name: retro
+description: Use when the user runs /retro or asks to turn the current session's lessons into skills, commands, hooks, tools, or AGENTS.md entries. Scans the session transcript, proposes numbered suggestions with evidence, and builds only the ones the user picks.
 ---
 
-# learn
+# retro
 
 ## Steps
 
