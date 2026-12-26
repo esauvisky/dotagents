@@ -67,16 +67,24 @@ Identify what sounds off before changing a passage. A different verb or a change
 **After**
 > You can now pause your membership for up to three months.
 
-### How to edit
+### Pass 1: Humanize
+
+For rewrites, complete both passes privately. Apply the editing patterns and the advice about leaving good prose alone in this first pass. Protect the writer's meaning and voice in both.
 
 1. **Read the whole piece.** Find the point. Look for paragraphs that make the same move in the same order, even if they use different words. Notice what's missing as well as what's in the way.
 2. **Rewrite the affected passages.** You can merge, split, or reorder sentences and paragraphs. If a passage needs a concrete detail, you can add a fact you know to be true even when the draft and supplied sources don't mention it. If you lack a useful detail, simplify or ask.
 3. **Read the result aloud.** Would this writer say it to this reader? Check the rewrite itself for the patterns below. If you turned an ordinary sentence into a dramatic sequence, put it back together. Restore a turn of phrase if the edit lost the writer's voice.
 4. **Compare the final text with the original.** Check quotations character by character. Read the conclusion alongside the original. Restore any position you changed. Check any arithmetic against the original counts, units, and time frame. Restore information lost when simplifying lists (§6), qualifiers (§9), or labels (§19). Keep the writer's certainty and next steps clear.
 
+### Pass 2: Vary the wording
+
+Work from the finished first pass, even if it left the draft unchanged. Pick ordinary words and short phrases at random throughout the text and replace them with equally natural alternatives the writer might use. For example, “I ran into the same issues” could become “I ran into the same problems,” or “right now” could become “at the moment.” Scatter the swaps unevenly, with no quota.
+
+Keep the first pass’s sentence structure, paragraph breaks, order, formatting, punctuation and emojis intact. Leave technical terms and everything under “What to protect” untouched. Read each swap in context and undo it if it changes the meaning, tone or degree of certainty, or sounds forced.
+
 ### What to return
 
-Follow the user's requested format. When a rewrite needs no changes, return the original unchanged.
+Follow the user's requested format. Return or save only the final version. For review-only requests, skip both rewrite passes.
 
 | Request | Response |
 |---|---|

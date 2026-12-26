@@ -39,7 +39,7 @@ Humanizer cuts filler and matches the tone to the person reading.
 | Absolute cell references remain invariant when formulas are copied. | When you copy a formula, an absolute reference like `$A$1` still points to cell A1. |
 | Great question! I'd be happy to help. The Q3 metrics are finalized and ready for review. Let me know if you'd like me to dive deeper! | The Q3 metrics are finalized and ready for review. |
 
-When a draft already works, Humanizer leaves it alone:
+A second pass varies words and short phrases across the rewrite without changing its structure. For example, “a little clunky” could become “a bit clunky” in this sentence:
 
 > I liked the prototype, though the onboarding still feels a little clunky.
 
