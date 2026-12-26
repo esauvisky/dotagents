@@ -45,6 +45,7 @@ Lead with the result. No closing recap or restatement. When code changes, show t
 - Never write tests in a repo that does not already have tests. Follow what the project already does (tests vs no tests).
 - If the repo is brand new, ask the user whether they want to create and maintain a test suite for it before writing any tests.
 - Treat existing tests as immutable. Whenever your changes force an existing test to change, explicitly tell the user which tests changed and why (if tests have to keep changing with the code, they are bad tests and should not exist).
+- When I ask for something to be implemented just for testing purposes (temporary overlays, probes, experiments I will try myself), build and launch it without running self-tests or confirming it on the device yourself.
 
 ## Ambiguity
 Before starting, ask every clarifying question you have in a single batch. Ask once; do not trickle questions out mid-task or guess and proceed.
