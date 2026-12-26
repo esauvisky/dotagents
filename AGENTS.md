@@ -48,7 +48,11 @@ Lead with the result. No closing recap or restatement. When code changes, show t
 - When I ask for something to be implemented just for testing purposes (temporary overlays, probes, experiments I will try myself), build and launch it without running self-tests or confirming it on the device yourself.
 
 ## Ambiguity
-Before starting, ask every clarifying question you have in a single batch. Ask once; do not trickle questions out mid-task or guess and proceed.
+Bigger work (features, reverts, changes across several files, anything that drops saved state, settings or data) starts with one batch of questions through the harness's question tool, before the first edit. Do not wait until you happen to have a question: list the decisions you would otherwise take by default (what to keep or revert, which behavior, what state gets dropped, how to validate) and ask those.
+- 1 to 4 questions, each readable on its own, multiple choice, the recommended option first with what each option costs or drops.
+- Format every question for reading: a short title of one to three words that names the decision, then the question in markdown. Longer than two sentences, split it into short paragraphs or a list with a blank line between the parts, and put what I have to decide last. Commands, paths, branches and identifiers go in backticks. Option labels and descriptions stay on one line, with only inline code, bold or italics.
+- Ask once per request; do not trickle questions out mid-task. After the answers, work to the end and stop only for a surprise that changes the plan.
+- Small fixes, pure questions, reviews and investigations start right away, and so does anything I mark "just do it".
 
 ## Plugin skills
 Do not invoke brainstorming, TDD, planning, or other workflow skills for small tasks. Use them only for real feature work or when I name one.
