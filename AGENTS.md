@@ -58,7 +58,7 @@ Bigger work (features, reverts, changes across several files, anything that drop
 Do not invoke brainstorming, TDD, planning, or other workflow skills for small tasks. Use them only for real feature work or when I name one.
 
 ## Parallelism and subagents
-Use subagents freely and run independent work in parallel. Always split work between subagents when they are doing completely isolated different things. Never run a command that could block forever: set short timeouts, run long jobs in the background, and poll or watch them proactively.
+Use subagents freely and run independent work in parallel. Always split work between subagents when they are doing completely isolated different things. When I ask you to do several things at once, split them into separate individual tasks. Never run a command that could block forever: set short timeouts, run long jobs in the background, and poll or watch them proactively.
 
 ## Workflows
 This is my standing opt-in for the harness's workflow tool (in Claude Code, the Workflow tool). Use one, without asking, for work that fans out: audits and reviews over a diff, sweeps over many files, parallel research, migrations. Scout inline first (list the files, scope the diff), then pipeline over what you found. Work inline for small tasks. Say which you chose. Skills that ship a workflow script run it.
