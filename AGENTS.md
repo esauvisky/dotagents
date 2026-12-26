@@ -86,7 +86,6 @@ Never touch code outside the direct scope of the requested task.
 - Delete code a change makes unused. Never leave backwards-compat shims or deprecated aliases.
 - Do not create files that were not asked for.
 - Follow the Tests and verification rules above before adding or modifying tests.
-- If you notice something worth fixing while working nearby, mention it in your response but leave the code alone.
 
 ## Backwards compatibility
 Assume it is not needed unless I ask for it. Everyone can afford to lose saved configs, prefs, caches and file formats, and every component changes at once. Do not write legacy-format readers, old-key fallbacks, aliases or code that exists only so old versions or old data keep working.
