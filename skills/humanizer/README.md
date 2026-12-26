@@ -1,145 +1,259 @@
 # Humanizer
 
-A Claude Code skill that removes signs of AI-generated writing from text, making it sound more natural and human.
+An agent skill that rewrites AI-sounding English prose so it reads like you wrote it.
 
-## Installation
+[![Sponsored by cfo.ai. Meet Ari, your AI finance team. Try it free.](assets/cfo-ai.svg)](https://cfo.ai/?utm_source=github&utm_medium=sponsorship&utm_campaign=humanizer)
 
-### Recommended (clone directly into Claude Code skills directory)
+[![GitHub stars](https://img.shields.io/github/stars/blader/humanizer?style=flat)](https://github.com/blader/humanizer/stargazers) [![skills.sh installs](https://skills.sh/b/blader/humanizer)](https://skills.sh/blader/humanizer)
 
-```bash
-mkdir -p ~/.claude/skills
-git clone https://github.com/blader/humanizer.git ~/.claude/skills/humanizer
-```
-
-### Manual install/update (only the skill file)
-
-If you already have this repo cloned (or you downloaded `SKILL.md`), copy the skill file into Claude Code’s skills directory:
+![Before: We're excited to announce Undo Send. It's not just a 10-second delay — it's a smarter way to catch typos or missing attachments. Send with confidence. After: We added Undo Send. You have 10 seconds after hitting send to pull an email back if you spot a typo or forget an attachment.](assets/undo-send.svg)
 
 ```bash
-mkdir -p ~/.claude/skills/humanizer
-cp SKILL.md ~/.claude/skills/humanizer/
+npx skills add blader/humanizer
 ```
+
+[Claude Code](#claude-code) · [Codex](#codex) · [Cursor](#cursor) · [Claude Desktop](#claudeai-and-claude-desktop) · [More ways to install](#installation)
+
+If you don't use a terminal, open [SKILL.md](SKILL.md), copy the prompt into your chat, and paste your draft underneath.
+
+## Try it
+
+Paste a draft into your agent after installing the skill:
+
+```text
+Humanize this:
+
+We're excited to announce Undo Send. It's not just a 10-second delay — it's
+a smarter way to catch typos or missing attachments. Send with confidence.
+```
+
+## What changes
+
+Humanizer cuts filler and matches the tone to the person reading.
+
+| Draft | Rewrite |
+|---|---|
+| An erroneous duplicate charge was refunded today. Processing may take three business days. | Sorry we charged you twice. We refunded the extra charge today, though it may take three business days to show up. |
+| I truly appreciate your invaluable assistance in covering my Saturday on-call shift. Your flexibility made a huge difference. | Thanks for covering my Saturday on-call shift. That helped a lot. |
+| Offline access is a game changer, empowering you to stay productive wherever life takes you. Your changes sync automatically on reconnection. | You can now edit documents offline, and your changes sync when you reconnect. |
+| Absolute cell references remain invariant when formulas are copied. | When you copy a formula, an absolute reference like `$A$1` still points to cell A1. |
+| Great question! I'd be happy to help. The Q3 metrics are finalized and ready for review. Let me know if you'd like me to dive deeper! | The Q3 metrics are finalized and ready for review. |
+
+When a draft already works, Humanizer leaves it alone:
+
+> I liked the prototype, though the onboarding still feels a little clunky.
+
+Humanizer checks [26 writing patterns](#the-26-patterns) drawn from Wikipedia's [Signs of AI writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing) and edits to real drafts.
+
+## Match your voice
+
+Say you need to text wedding guests that heavy rain is moving the ceremony indoors, and your draft reads like a notice from the venue:
+
+> We regret to inform you that the outdoor wedding ceremony will take place indoors due to heavy rain. The original start time of 4 pm remains unchanged.
+
+With a writing sample, Humanizer adapts the same message to match how you write:
+
+| Writing sample | Text to the guests |
+|---|---|
+| We're meeting at 3 instead of 2. Same conference room, bring your laptop. | Heavy rain today, so we're moving the ceremony indoors. Still starts at 4 pm. |
+| running about 10 min behind, grab a table without me if you get there first | heavy rain forced us indoors for the ceremony, still starting at 4 pm |
+| So glad you made it in safely! Text me when you're settled and we'll grab dinner. | With all this rain, we're moving the ceremony indoors. Still starting at 4 pm, and we're so glad you're here! |
+
+Paste two or three paragraphs of your own writing in the same genre as the draft:
+
+```text
+Humanize this in my voice.
+
+Writing sample:
+[paste something you wrote]
+
+Draft:
+[paste the text to edit]
+```
+
+Humanizer uses the sample for style only and takes the facts from your draft.
 
 ## Usage
 
-In Claude Code, invoke the skill:
+| What you want | What to ask |
+|---|---|
+| Just the rewrite | `Humanize this:` followed by the text |
+| The rewrite and a short explanation | `Humanize this and show the edits.` |
+| Feedback only | `Review this for AI writing patterns. Don't rewrite it.` |
+| A file edit | `Humanize the prose in docs/launch-post.md.` |
 
+In clients that support skill shortcuts, you can also run `/humanizer`. On files, Humanizer reads the whole file first, leaves code, data, metadata, and link targets untouched, and reports what it covered.
+
+Humanizer can add specific facts that weren't in your draft, so check new details before you publish. For a strict copyedit, ask it to use only the facts you supplied.
+
+## Installation
+
+### Claude Code
+
+```text
+/plugin marketplace add blader/humanizer
+/plugin install humanizer@humanizer
 ```
-/humanizer
 
-[paste your text here]
+The plugin requires Claude Code 2.1.142 or newer. On older versions, run `npx skills add blader/humanizer --global --agent claude-code`.
+
+### Codex
+
+```bash
+npx skills add blader/humanizer --global --agent codex
 ```
 
-Or ask Claude to humanize text directly:
+Or install it through the Codex plugin marketplace instead of the standalone skill:
 
+```bash
+codex plugin marketplace add blader/humanizer
+codex plugin add humanizer@humanizer
 ```
-Please humanize this text: [your text]
+
+### Cursor
+
+```bash
+npx skills add blader/humanizer --global --agent cursor
 ```
 
-## Overview
+### GitHub CLI
 
-Based on [Wikipedia's "Signs of AI writing"](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing) guide, maintained by WikiProject AI Cleanup. This comprehensive guide comes from observations of thousands of instances of AI-generated text.
+```bash
+gh skill preview blader/humanizer humanizer
+gh skill install blader/humanizer humanizer
+```
 
-The skill also includes a final "obviously AI generated" audit pass and a second rewrite, to catch lingering AI-isms in the first draft.
+GitHub CLI uses the latest release by default. Add `--scope user` to install across projects.
 
-### Key Insight from Wikipedia
+### pi
 
-> "LLMs use statistical algorithms to guess what should come next. The result tends toward the most statistically likely result that applies to the widest variety of cases."
+```bash
+pi install git:github.com/blader/humanizer
+```
 
-## 25 Patterns Detected (with Before/After Examples)
+Add `-l` for the current project. Run `pi update --extensions` for updates.
 
-### Content Patterns
+### Claude.ai and Claude Desktop
 
-| # | Pattern | Before | After |
-|---|---------|--------|-------|
-| 1 | **Significance inflation** | "marking a pivotal moment in the evolution of..." | "was established in 1989 to collect regional statistics" |
-| 2 | **Notability name-dropping** | "cited in NYT, BBC, FT, and The Hindu" | "In a 2024 NYT interview, she argued..." |
-| 3 | **Superficial -ing analyses** | "symbolizing... reflecting... showcasing..." | Remove or expand with actual sources |
-| 4 | **Promotional language** | "nestled within the breathtaking region" | "is a town in the Gonder region" |
-| 5 | **Vague attributions** | "Experts believe it plays a crucial role" | "according to a 2019 survey by..." |
-| 6 | **Formulaic challenges** | "Despite challenges... continues to thrive" | Specific facts about actual challenges |
+[Download the ZIP](https://github.com/blader/humanizer/archive/refs/heads/main.zip) or choose **Code → Download ZIP**. Upload it as a skill in Settings.
 
-### Language Patterns
+### Other agents
 
-| # | Pattern | Before | After |
-|---|---------|--------|-------|
-| 7 | **AI vocabulary** | "Additionally... testament... landscape... showcasing" | "also... remain common" |
-| 8 | **Copula avoidance** | "serves as... features... boasts" | "is... has" |
-| 9 | **Negative parallelisms** | "It's not just X, it's Y" | State the point directly |
-| 10 | **Rule of three** | "innovation, inspiration, and insights" | Use natural number of items |
-| 11 | **Synonym cycling** | "protagonist... main character... central figure... hero" | "protagonist" (repeat when clearest) |
-| 12 | **False ranges** | "from the Big Bang to dark matter" | List topics directly |
+```bash
+npx skills add blader/humanizer --global --agent '*'
+```
 
-### Style Patterns
+This installs Humanizer for every agent the Skills CLI supports, including Gemini CLI, GitHub Copilot, and Windsurf. Omit `--global` to install in the current project. You can also copy [SKILL.md](SKILL.md) into your agent's skill folder.
 
-| # | Pattern | Before | After |
-|---|---------|--------|-------|
-| 13 | **Em dash overuse** | "institutions—not the people—yet this continues—" | Use commas or periods |
-| 14 | **Boldface overuse** | "**OKRs**, **KPIs**, **BMC**" | "OKRs, KPIs, BMC" |
-| 15 | **Inline-header lists** | "**Performance:** Performance improved" | Convert to prose |
-| 16 | **Title Case Headings** | "Strategic Negotiations And Partnerships" | "Strategic negotiations and partnerships" |
-| 17 | **Emojis** | "🚀 Launch Phase: 💡 Key Insight:" | Remove emojis |
-| 18 | **Curly quotes** | `said “the project”` | `said “the project”` |
-| 25 | **Hyphenated word pairs** | “cross-functional, data-driven, client-facing” | Drop hyphens on common word pairs |
+## How it works
 
-### Communication Patterns
+The same export speedup reads differently depending on where it goes:
 
-| # | Pattern | Before | After |
-|---|---------|--------|-------|
-| 19 | **Chatbot artifacts** | "I hope this helps! Let me know if..." | Remove entirely |
-| 20 | **Cutoff disclaimers** | "While details are limited in available sources..." | Find sources or remove |
-| 21 | **Sycophantic tone** | "Great question! You're absolutely right!" | Respond directly |
+**Release notes**
 
-### Filler and Hedging
+> Exporting a 2 GB file now takes 11 minutes, down from 14.
+
+**Blog post**
+
+> Getting a 2 GB export down from 14 minutes to 11 sounds small on paper, until you're the one staring at the progress bar before a client call.
+
+Humanizer reads the full draft before changing anything, keeping specific details that sound like the writer and rewriting passages that feel generic or stiff. Before returning the edit, it checks the rewrite against the original so quotes, numbers, and conclusions stay intact.
+
+## The 26 patterns
+
+The patterns are ordered strongest first. One word or punctuation mark rarely proves much on its own, so the weaker patterns only trigger when other tells show up nearby. Full rules and exceptions are in [SKILL.md](SKILL.md).
+
+### A. Staging instead of stating
 
 | # | Pattern | Before | After |
-|---|---------|--------|-------|
-| 22 | **Filler phrases** | "In order to", "Due to the fact that" | "To", "Because" |
-| 23 | **Excessive hedging** | "could potentially possibly" | "may" |
-| 24 | **Generic conclusions** | "The future looks bright" | Specific plans or facts |
+|---|---|---|---|
+| 1 | **Not X but Y** | It's not just a faster build tool. It's a workflow upgrade that saves hours every week. | The new build tool runs faster and saves hours every week. |
+| 2 | **One-line closers and dramatic fragments** | We cut cold starts in half. No hacks. No workarounds. That's the real win. | We cut cold starts in half without adding workarounds. |
+| 3 | **Sayings that sound deep** | Trust is the currency of remote work. At its core, it's about keeping commitments across time zones. | Remote teams depend on people keeping commitments across time zones. |
+| 4 | **Staged run-up before the point** | Here's what you need to know. The migration has to finish before Friday. | The migration has to finish before Friday. |
+| 5 | **Arguing with no one** | I'm not saying we should skip testing, but we need to ship the fix today. | We need to ship the fix today. |
 
-## Full Example
+### B. Rhythm by rule
 
-**Before (AI-sounding):**
-> Great question! Here is an essay on this topic. I hope this helps!
->
-> AI-assisted coding serves as an enduring testament to the transformative potential of large language models, marking a pivotal moment in the evolution of software development. In today's rapidly evolving technological landscape, these groundbreaking tools—nestled at the intersection of research and practice—are reshaping how engineers ideate, iterate, and deliver, underscoring their vital role in modern workflows.
->
-> At its core, the value proposition is clear: streamlining processes, enhancing collaboration, and fostering alignment. It's not just about autocomplete; it's about unlocking creativity at scale, ensuring that organizations can remain agile while delivering seamless, intuitive, and powerful experiences to users. The tool serves as a catalyst. The assistant functions as a partner. The system stands as a foundation for innovation.
->
-> Industry observers have noted that adoption has accelerated from hobbyist experiments to enterprise-wide rollouts, from solo developers to cross-functional teams. The technology has been featured in The New York Times, Wired, and The Verge. Additionally, the ability to generate documentation, tests, and refactors showcases how AI can contribute to better outcomes, highlighting the intricate interplay between automation and human judgment.
->
-> - 💡 **Speed:** Code generation is significantly faster, reducing friction and empowering developers.
-> - 🚀 **Quality:** Output quality has been enhanced through improved training, contributing to higher standards.
-> - ✅ **Adoption:** Usage continues to grow, reflecting broader industry trends.
->
-> While specific details are limited based on available information, it could potentially be argued that these tools might have some positive effect. Despite challenges typical of emerging technologies—including hallucinations, bias, and accountability—the ecosystem continues to thrive. In order to fully realize this potential, teams must align with best practices.
->
-> In conclusion, the future looks bright. Exciting times lie ahead as we continue this journey toward excellence. Let me know if you’d like me to expand on any section!
+| # | Pattern | Before | After |
+|---|---|---|---|
+| 6 | **Forced triads** | The workshop offers connection, collaboration, and peer feedback on drafts. | You read each other's drafts and give feedback. |
+| 7 | **Repeated sentence openings** | We checked the logs. We checked the config. We restarted the worker. | We checked the logs and config, then restarted the worker. |
+| 8 | **Dashes as the universal connector** | The rollout — delayed twice already — starts Monday — assuming QA signs off. | The rollout, already delayed twice, starts Monday if QA signs off. |
+| 9 | **Stacked qualifiers** | It could potentially cost more if we go over 50 seats. | Going over 50 seats could cost more. |
+| 10 | **Hyphenated pairs everywhere** | The process is well-documented. | The process is well documented. |
+| 11 | **Passive voice and missing subjects** | Your application was rejected by the board. A new application may be submitted in May. | The board turned down your application. You can apply again in May. |
 
-**After (Humanized):**
-> AI coding assistants can speed up the boring parts of the job. They're great at boilerplate: config files and the little glue code you don't want to write. They can also help you sketch a test, but you still have to read it.
+### C. Inflation and borrowed authority
+
+| # | Pattern | Before | After |
+|---|---|---|---|
+| 12 | **Overused AI words** | Let's delve into the intricate pricing landscape. Plans start at $9 per seat. | Plans start at $9 per seat. |
+| 13 | **Inflated significance** | Opening our Chicago office marks a pivotal moment for our Midwest customers. | We opened an office in Chicago for our Midwest customers. |
+| 14 | **Vague connection or association** | He was associated with Acme Corp, which he co-founded in 2021. | He co-founded Acme Corp in 2021. |
+| 15 | **Shallow -ing phrases** | Revenue grew 18% in Q3, underscoring strong execution and reflecting growing demand. | Revenue grew 18% in Q3. |
+| 16 | **Sales language** | Nestled in the heart of downtown, our boutique hotel offers breathtaking skyline views and an unmatched guest experience. | The hotel is downtown and has skyline views. |
+| 17 | **Borrowed authority** | Industry experts say long forms hurt conversion. In our test, 7 of 10 users dropped off at step three. | In our test, 7 of 10 users dropped off at step three of the form. |
+| 18 | **Avoiding is, are, and has** | The CLI serves as the main interface and features built-in retries. | The CLI is the main interface and has built-in retries. |
+
+### D. Formatting by rule
+
+| # | Pattern | Before | After |
+|---|---|---|---|
+| 19 | **Bold as decoration** | Your **link** expires in **24 hours**, and the **host** can send a new one. | Your link expires in 24 hours, and the host can send a new one. |
+| 20 | **Decorative headings** | 🚀 Our Exciting Editor Launch Timeline | Editor launch schedule |
+| 21 | **Curly quotation marks** | Click “Save”, then "Close". | Click "Save", then "Close". |
+
+### E. Leftovers from the chat and the draft
+
+| # | Pattern | Before | After |
+|---|---|---|---|
+| 22 | **Chatbot residue** | Great question! The shop opens Friday. I hope this helps. | The shop opens Friday. |
+| 23 | **Knowledge-limit disclaimers and guesses** | Little is known about her early career, suggesting she prefers to keep a low profile. | Public sources don't cover her early career. |
+| 24 | **A heading repeated in the first sentence** | **Uptime** · Uptime matters. We guarantee 99.9% uptime per 30-day month. | **Uptime** · We guarantee 99.9% uptime per 30-day month (about 43 minutes of downtime). |
+| 25 | **Writing about the document instead of its subject** | The table below compares seasonal fares. July tickets cost twice as much as May tickets. | July tickets cost twice as much as May tickets. |
+
+### F. Writing for the wrong reader
+
+| # | Pattern | Before | After |
+|---|---|---|---|
+| 26 | **Re-explaining what the reader knows** | As you know, we need 99% of requests under 400 ms before launch. Across 41,228 requests, 99.4% finished under 400 ms, so we can ship today. | We can ship today: 99.4% of 41,228 requests finished under 400 ms. |
+
+## Full example
+
+<details>
+<summary>An email about a delayed order</summary>
+
+**Before**
+
+> We understand how important timely delivery is to you, and we sincerely apologize for any inconvenience this may have caused. Due to an unexpected delay at our warehouse, your order, originally scheduled to arrive on Friday, will now arrive on Monday.
 >
-> The dangerous part is how confident the suggestions look. I've accepted code that compiled and passed lint, then discovered later it missed the point because I stopped paying attention.
+> Your satisfaction is our top priority. If the updated delivery date no longer meets your needs, please don't hesitate to reach out to us by replying to this email by noon tomorrow to request a full refund.
+
+**After**
+
+> Sorry your order is running late. It got held up at our warehouse and will arrive Monday instead of Friday.
 >
-> If you treat it like autocomplete and review every line, it's useful. If you use it to avoid thinking, it will help you ship bugs faster.
->
-> The only real backstop is tests. Without them, you're mostly judging vibes.
+> If Monday is too late, reply by noon tomorrow and we'll refund it in full.
 
-## References
+</details>
 
-- [Wikipedia: Signs of AI writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing) - Primary source
-- [WikiProject AI Cleanup](https://en.wikipedia.org/wiki/Wikipedia:WikiProject_AI_Cleanup) - Maintaining organization
+## Evidence and limits
 
-## Version History
+In a [community blind comparison](https://github.com/blader/humanizer/issues/229), AI judges preferred an earlier Humanizer rewrite over the original in 16 of 16 pairs, though every judge came from one model family and AI detectors still flagged most of the rewrites.
 
-- **2.3.0** - Added pattern #25: hyphenated word pair overuse
-- **2.2.0** - Added a final "obviously AI generated" audit + second-pass rewrite prompts
-- **2.1.1** - Fixed pattern #18 example (curly quotes vs straight quotes)
-- **2.1.0** - Added before/after examples for all 24 patterns
-- **2.0.0** - Complete rewrite based on raw Wikipedia article content
-- **1.0.0** - Initial release
+Humanizer edits English prose for human readers. It isn't built to bypass AI detectors.
+
+## Sources
+
+- [Wikipedia's Signs of AI writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing), maintained by [WikiProject AI Cleanup](https://en.wikipedia.org/wiki/Wikipedia:WikiProject_AI_Cleanup).
+- [El Attar et al.](https://arxiv.org/abs/2606.04177) studied which signals vary by model and subject.
+- [Rallapalli et al.](https://aclanthology.org/2026.findings-emnlp.1375/) compared style across eight genres and eleven models.
+
+## Version history
+
+[Changelog](CHANGELOG.md)
 
 ## License
 
-MIT
+[MIT](LICENSE)
